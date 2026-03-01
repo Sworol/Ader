@@ -273,3 +273,120 @@ Note: Changing scale affects threshold-based metrics but not AUROC/AP.
 - **`ModuleNotFoundError: No module named 'mmcv'`**: Install with correct CUDA/PyTorch version
 - **`RuntimeError: The size of tensor a (63) must match the size of tensor b (64)`**: Check ConvLayer in_channels parameter
 - **MD5 mismatch during bypy upload**: Retry upload, may need multiple attempts for large files
+
+---
+
+## Git Version Control & GitHub Backup
+
+### Initial Git Setup
+```bash
+cd /root/ADer
+git init
+git config user.email "your_email@example.com"
+git config user.name "Your Name"
+```
+
+### Creating .gitignore
+Create `.gitignore` to exclude unnecessary files:
+```bash
+# Python
+__pycache__/
+*.py[cod]
+*.so
+
+# Data
+data/realiad/
+data/mvtec/
+data/visa/
+data/coco/
+
+# Training outputs
+runs/
+logs/
+*.log
+*.pth
+
+# Temporary files
+*.tmp
+*.bak
+*.zip
+*.tar.gz
+
+# Pretrained models
+model/pretrain/
+```
+
+### GitHub CLI Installation & Repository Creation
+Install GitHub CLI:
+```bash
+curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg
+sudo chmod go+r /usr/share/keyrings/githubcli-archive-keyring.gpg
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null
+sudo apt update
+sudo apt install gh
+```
+
+Authenticate with GitHub Personal Access Token:
+```bash
+echo "YOUR_GITHUB_TOKEN" | gh auth login --with-token
+```
+
+Create repository:
+```bash
+gh repo create Ader --public --description "Anomaly detection project with InvAD model"
+```
+
+### Git Authentication & Pushing
+**Method 1: HTTPS with Token in URL**
+```bash
+git remote add origin https://YOUR_TOKEN@github.com/username/repo.git
+git push -u origin main
+```
+
+**Method 2: Credential Helper**
+```bash
+git config --global credential.helper store
+git push -u origin main
+# Will prompt for username and token (not password)
+```
+
+**Method 3: GitHub CLI**
+```bash
+gh repo create Ader --public --source=. --remote=origin
+git push -u origin main
+```
+
+### Troubleshooting Git Push Issues
+- **HTTP/2 framing layer error**: Switch to HTTP/1.1
+  ```bash
+  git config --global http.version HTTP/1.1
+  git push -u origin main
+  ```
+- **Repository not found**: Ensure repository exists on GitHub before pushing
+- **Authentication failed**: Check token has `repo` permissions and is not expired
+- **Large file upload**: GitHub has 100MB file size limit (use .gitignore to exclude large files)
+
+### Backup Strategy
+- **Before training**: Commit code changes
+- **After fixes**: Commit bug fixes immediately
+- **Periodic**: Push to GitHub regularly
+- **Checkpoints**: Do NOT upload training checkpoints (use .gitignore)
+- **Datasets**: Do NOT upload datasets (use .gitignore)
+
+### Useful Git Commands
+```bash
+# Check status
+git status
+
+# View commit history
+git log --oneline -10
+
+# View remote repository
+git remote -v
+
+# Check what's on remote
+git ls-remote origin main
+
+# View files in remote repository
+gh api repos/username/repo/git/trees/main?recursive=1 | jq -r '.tree[] | select(.type=="blob") | .path'
+```
