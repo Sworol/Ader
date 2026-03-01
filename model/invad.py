@@ -243,7 +243,7 @@ class EqualConv2d(nn.Module):
             out = F.conv_transpose2d(
                 input_temp,
                 weight * self.scale,
-                bias=bias,
+                bias=None,
                 padding=self.padding,
                 stride=2,
                 groups=batch,
@@ -712,9 +712,10 @@ class Fuser(nn.Module):
         self.conv_bottle = nn.Identity() if bottle_num < 1 else nn.Sequential(*[Bottleneck(style_chas[-1], style_chas[-1] // Bottleneck.expansion) for i in range(bottle_num)])
 
         self.convs = nn.ModuleList()
+        bottle_out_cha = style_chas[-1] if bottle_num >= 1 else style_chas[-1]
         for i in range(self.stage_num):
             if i == 0:
-                dim_pre, dim_cur, upsample = style_chas[-1], style_chas[-1], False
+                dim_pre, dim_cur, upsample = bottle_out_cha, style_chas[-1], False
             else:
                 dim_pre, dim_cur, upsample = dim_cur, style_chas[len(in_chas) - i - 1], True
             if conv_type == 'conv':

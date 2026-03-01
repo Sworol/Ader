@@ -229,8 +229,11 @@ class BaseTrainer():
     def test(self):
         pass
 
-    def save_checkpoint(self):
+    def save_checkpoint(self, force_save=False):
         if self.master:
+            # Only save at the last epoch or when force_save is True
+            if not force_save and self.epoch < self.epoch_full:
+                return
             checkpoint_info = {'net': trans_state_dict(self.net.state_dict(), dist=False),
                                'optimizer': self.optim.state_dict(),
                                'scheduler': self.scheduler.state_dict(),
@@ -242,8 +245,6 @@ class BaseTrainer():
             save_path = f'{self.cfg.logdir}/ckpt.pth'
             torch.save(checkpoint_info, save_path)
             torch.save(checkpoint_info['net'], f'{self.cfg.logdir}/net.pth')
-            if self.epoch % self.cfg.trainer.test_per_epoch == 0:
-                torch.save(checkpoint_info['net'], f'{self.cfg.logdir}/net_{self.epoch}.pth')
 
     def run(self):
         log_msg(self.logger,
