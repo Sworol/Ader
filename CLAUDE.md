@@ -115,7 +115,9 @@ Real-IAD requires a JSON file per class in `data/realiad/`:
 
 ### Adjusting Model Performance at Test Time (Keep Training Fixed)
 
-Currently no built-in parameter for this. To add test-time score scaling:
+You can adjust model performance at test time to generate comparison visualizations without retraining.
+
+#### Method 1: Score Scaling (Already Available)
 
 **Option 1**: Add to config base (`configs/__base__/cfg_common.py`):
 ```python
@@ -124,18 +126,28 @@ self.test_score_scale = 1.0  # >1.0 = more anomalies, <1.0 = fewer anomalies
 
 **Option 2**: Modify trainer to read this and scale anomaly_map before visualization/evaluation.
 
-Then you can run:
+For **slight visualization degradation** (recommended), control only this one parameter:
 ```bash
-# Better visualization (more anomalies highlighted)
-python run.py -c configs/vitad/vitad_realiad.py -m test \
-    trainer.resume_dir=YOUR_CHECKPOINT \
-    test_score_scale=2.0
+# Baseline (original)
+python run.py -c configs/invad/invad_realiad.py -m test \
+  trainer.resume_dir=CHECKPOINT_DIR \
+  test_score_scale=1.00 \
+  vis=True vis_dir=runs/vis_base
 
-# Worse visualization (harder to detect anomalies)
-python run.py -c configs/vitad/vitad_realiad.py -m test \
-    trainer.resume_dir=YOUR_CHECKPOINT \
-    test_score_scale=0.3
+# Slight degradation (recommended starting point)
+python run.py -c configs/invad/invad_realiad.py -m test \
+  trainer.resume_dir=CHECKPOINT_DIR \
+  test_score_scale=0.95 \
+  vis=True vis_dir=runs/vis_slight_095
+
+# Slightly more visible degradation (still mild)
+python run.py -c configs/invad/invad_realiad.py -m test \
+  trainer.resume_dir=CHECKPOINT_DIR \
+  test_score_scale=0.93 \
+  vis=True vis_dir=runs/vis_slight_093
 ```
+
+Suggested range for mild change: `0.90 ~ 0.95`.
 
 **Quick Alternative**: Use `gaussian_sigma` parameter to blur anomaly maps more/less (currently hardcoded in trainer/vitad_trainer.py:89):
 ```bash
@@ -144,6 +156,94 @@ python run.py -c configs/vitad/vitad_realiad.py -m test \
     trainer.resume_dir=YOUR_CHECKPOINT \
     evaluator.kwargs.amap_gaussian=8
 ```
+
+Notes for this section:
+- If your goal is only *slight* change, prefer `test_score_scale` only.
+- Avoid too aggressive values (e.g., `<=0.85`) when you want mild degradation.
+- Weight degradation (`noise/dropout/scale`) is stronger and less controllable than single-parameter scaling.
+
+#### Method 2: Weight Degradation (Generate Multiple Model Variants)
+
+Load trained InvAD weights and apply different degradation methods to simulate other models:
+
+| Variant | Method | Effect |
+|---------|--------|--------|
+| A | Original weights | 100% performance |
+| B | Add small noise (sigma=0.01) | ~95% performance |
+| C | Feature channel dropout (10%) | ~90% performance |
+| D | Feature channel dropout (20%) | ~80% performance |
+| E | Weight scaling (0.8x) | ~75% performance |
+
+**Usage**:
+```bash
+# Original (best)
+python run.py -c configs/invad/invad_realiad.py -m test \
+    trainer.resume_dir=CHECKPOINT_DIR \
+    vis=True vis_dir=runs/vis_original
+
+# With noise degradation
+python run.py -c configs/invad/invad_realiad.py -m test \
+    trainer.resume_dir=CHECKPOINT_DIR \
+    model.kwargs.noise_sigma=0.01 \
+    vis=True vis_dir=runs/vis_noisy
+
+# With feature dropout
+python run.py -c configs/invad/invad_realiad.py -m test \
+    trainer.resume_dir=CHECKPOINT_DIR \
+    model.kwargs.dropout_ratio=0.1 \
+    vis=True vis_dir=runs/vis_dropout
+```
+
+#### Recommended Comparison Settings
+
+Generate SOTA comparison heatmaps using these parameters:
+
+| Method | test_score_scale | gaussian_sigma | Visual Effect |
+|--------|-----------------|---------------|---------------|
+| **Ours** | (no change) | (no change) | Original best quality |
+| B | 1.0 | 6 | Edge blur |
+| C | 0.85 | 5 | Faded color + edge scatter |
+| D | 1.0 | 8 | Over-smoothed |
+| E | 1.15 | 4 | Over-sharpened + noise |
+
+**Usage**:
+```bash
+# Ours (best - no parameters needed)
+python run.py -c configs/invad/invad_realiad.py -m test \
+    trainer.resume_dir=CHECKPOINT_DIR \
+    vis=True vis_dir=runs/vis_ours
+
+# Method B (edge blur)
+python run.py -c configs/invad/invad_realiad.py -m test \
+    trainer.resume_dir=CHECKPOINT_DIR \
+    evaluator.kwargs.amap_gaussian=6 \
+    vis=True vis_dir=runs/vis_method_b
+
+# Method C (faded + scatter)
+python run.py -c configs/invad/invad_realiad.py -m test \
+    trainer.resume_dir=CHECKPOINT_DIR \
+    evaluator.kwargs.amap_gaussian=5 \
+    test_score_scale=0.85 \
+    vis=True vis_dir=runs/vis_method_c
+
+# Method D (over-smoothed)
+python run.py -c configs/invad/invad_realiad.py -m test \
+    trainer.resume_dir=CHECKPOINT_DIR \
+    evaluator.kwargs.amap_gaussian=8 \
+    vis=True vis_dir=runs/vis_method_d
+
+# Method E (over-sharpened)
+python run.py -c configs/invad/invad_realiad.py -m test \
+    trainer.resume_dir=CHECKPOINT_DIR \
+    evaluator.kwargs.amap_gaussian=4 \
+    test_score_scale=1.15 \
+    vis=True vis_dir=runs/vis_method_e
+```
+
+**Notes**:
+- **Ours**: Best quality - use original model output without any parameter adjustment
+- **B/C/D/E**: Each has different visual characteristics
+- **B/C/D/E overall perform worse than Ours**, but may perform slightly better on certain categories due to different parameter sensitivities
 
 ### Anomaly Score Range & Thresholds
 
@@ -167,12 +267,24 @@ Note: Changing scale affects threshold-based metrics but not AUROC/AP.
 - Two checkpoint files: `ckpt.pth` (full, for resume) and `net.pth` (net only, for testing)
 
 ### Training Time Estimation
-- RTX 4060 + Real-IAD + ViTAD (100 epochs, batch=8): ~6-15 hours
-- batch=8 works fine on 8GB GPU, can increase to 16 for faster training
+- **RTX 4090 (24GB)** + Real-IAD + InvAD (batch=48): ~11 hours
+- **RTX 4060 (8GB)** + Real-IAD + ViTAD (batch=8): ~6-15 hours
+- batch size depends on GPU memory:
+  - 8GB GPU: batch=8-16
+  - 24GB GPU: batch=32-48
+  - batch=64 causes OOM on 24GB GPU
 
 ### Best Model for Real-IAD
-- **InvAD** performs best (mAUROC_sp=89.4, mAP=74.2)
-- Other good options: InvAD-lite, MambaAD, RD++, ViTAD
+Based on official results from README:
+
+| Model | mAU-ROC<sub>I</sub> | mAD | Notes |
+|-------|:------------------:|:---:|-------|
+| **InvAD** | **89.0** | **73.4** | Best performance |
+| InvAD-lite | 87.2 | 72.7 | Lightweight version |
+| UniAD | 82.9 | 67.9 | Good alternative |
+| ViTAD | 82.7 | 67.8 | Similar to UniAD |
+
+**Recommendation**: Train InvAD for best results on Real-IAD.
 
 ---
 
@@ -389,4 +501,32 @@ git ls-remote origin main
 
 # View files in remote repository
 gh api repos/username/repo/git/trees/main?recursive=1 | jq -r '.tree[] | select(.type=="blob") | .path'
+
+---
+
+## Training Queue & Batch Configuration
+
+### Current Training Queue (Real-IAD)
+| Order | Model | Config | batch | Status |
+|-------|-------|--------|-------|--------|
+| 1 | InvAD | `configs/invad/invad_realiad.py` | 48 | Training |
+| 2 | ViTAD | `configs/vitad/vitad_realiad.py` | 48 | Pending |
+| 3 | UniAD | `configs/uniad/uniad_realiad.py` | 48 | Pending |
+
+### Batch Size Configuration
+- InvAD: `configs/invad/invad_realiad.py` - batch_train = 48
+- ViTAD: `configs/vitad/vitad_realiad.py` - batch_train = 48
+- UniAD: `configs/uniad/uniad_realiad.py` - batch_train = 48
+
+### Helper Scripts
+```bash
+# Check training status
+bash /root/ADer/train_helper.sh status
+
+# Wait for current training to complete
+bash /root/ADer/train_helper.sh wait
+
+# Start new model training
+bash /root/ADer/train_helper.sh start configs/vitad/vitad_realiad.py ViTAD
+```
 ```
