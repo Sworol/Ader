@@ -147,6 +147,7 @@ class BaseTrainer():
         pass
 
     def _finish(self):
+        self.save_checkpoint(force_save=True)
         log_msg(self.logger, 'finish training')
         self.writer.close() if self.master else None
         metric_list = []
@@ -211,7 +212,6 @@ class BaseTrainer():
                     datetime.timedelta(seconds=int(self.cfg.total_time / self.epoch * (self.epoch_full - self.epoch))))
                 log_msg(self.logger,
                         f'==> Total time: {total_time_str}\t Eta: {eta_time_str} \tLogged in \'{self.cfg.logdir}\'')
-                self.save_checkpoint()
                 self.reset(isTrain=True)
                 self.train_loader.sampler.set_epoch(int(self.epoch)) if self.cfg.dist else None
                 train_loader = iter(self.train_loader)
@@ -245,6 +245,7 @@ class BaseTrainer():
             save_path = f'{self.cfg.logdir}/ckpt.pth'
             torch.save(checkpoint_info, save_path)
             torch.save(checkpoint_info['net'], f'{self.cfg.logdir}/net.pth')
+            log_msg(self.logger, f"==> Checkpoint saved: {save_path}")
 
     def run(self):
         log_msg(self.logger,
