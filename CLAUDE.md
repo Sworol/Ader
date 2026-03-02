@@ -36,13 +36,15 @@ Training saves two checkpoint files in the log directory:
 - **`net.pth`** - Network weights only (for testing/inference)
 
 By default, checkpoints are only saved at the **last epoch** (no intermediate saves).
+Current behavior: checkpoints are saved **once at training finish** (`_finish()`), not at per-epoch boundaries.
 
 ### Recent Changes
 - **Checkpoint saving**: Modified `trainer/_base_trainer.py`:
-  - `save_checkpoint()` now only saves at the last epoch (was: every epoch)
+  - `save_checkpoint()` keeps a last-epoch guard (was: every epoch)
   - Removed intermediate `net_{epoch}.pth` saves
   - Added `force_save` parameter for manual save control
-  - Now saves both `ckpt.pth` and `net.pth` at the final epoch
+  - `train()` no longer saves checkpoints at epoch end
+  - `_finish()` now calls `save_checkpoint(force_save=True)` and saves both `ckpt.pth` and `net.pth` once at the end
 
 ## Architecture
 
@@ -263,7 +265,7 @@ Note: Changing scale affects threshold-based metrics but not AUROC/AP.
 ## Chat History (2026-02-28)
 
 ### Checkpoint Saving
-- Modified `trainer/_base_trainer.py`: now only saves at last epoch (previously every epoch)
+- Modified `trainer/_base_trainer.py`: now saves only at training finish via `_finish()` (previously every epoch)
 - Two checkpoint files: `ckpt.pth` (full, for resume) and `net.pth` (net only, for testing)
 
 ### Training Time Estimation
