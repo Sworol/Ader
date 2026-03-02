@@ -27,11 +27,7 @@ ENV/
 miniconda3/
 
 # Data
-data/realiad/
-data/realiad_512/
-data/mvtec/
-data/visa/
-data/coco/
+data/
 
 # Training outputs
 runs/
