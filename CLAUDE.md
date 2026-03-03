@@ -115,138 +115,6 @@ Real-IAD requires a JSON file per class in `data/realiad/`:
 }
 ```
 
-### Adjusting Model Performance at Test Time (Keep Training Fixed)
-
-You can adjust model performance at test time to generate comparison visualizations without retraining.
-
-#### Method 1: Score Scaling (Already Available)
-
-**Option 1**: Add to config base (`configs/__base__/cfg_common.py`):
-```python
-self.test_score_scale = 1.0  # >1.0 = more anomalies, <1.0 = fewer anomalies
-```
-
-**Option 2**: Modify trainer to read this and scale anomaly_map before visualization/evaluation.
-
-For **slight visualization degradation** (recommended), control only this one parameter:
-```bash
-# Baseline (original)
-python run.py -c configs/invad/invad_realiad.py -m test \
-  trainer.resume_dir=CHECKPOINT_DIR \
-  test_score_scale=1.00 \
-  vis=True vis_dir=runs/vis_base
-
-# Slight degradation (recommended starting point)
-python run.py -c configs/invad/invad_realiad.py -m test \
-  trainer.resume_dir=CHECKPOINT_DIR \
-  test_score_scale=0.95 \
-  vis=True vis_dir=runs/vis_slight_095
-
-# Slightly more visible degradation (still mild)
-python run.py -c configs/invad/invad_realiad.py -m test \
-  trainer.resume_dir=CHECKPOINT_DIR \
-  test_score_scale=0.93 \
-  vis=True vis_dir=runs/vis_slight_093
-```
-
-Suggested range for mild change: `0.90 ~ 0.95`.
-
-**Quick Alternative**: Use `gaussian_sigma` parameter to blur anomaly maps more/less (currently hardcoded in trainer/vitad_trainer.py:89):
-```bash
-# More blurred = worse localization
-python run.py -c configs/vitad/vitad_realiad.py -m test \
-    trainer.resume_dir=YOUR_CHECKPOINT \
-    evaluator.kwargs.amap_gaussian=8
-```
-
-Notes for this section:
-- If your goal is only *slight* change, prefer `test_score_scale` only.
-- Avoid too aggressive values (e.g., `<=0.85`) when you want mild degradation.
-- Weight degradation (`noise/dropout/scale`) is stronger and less controllable than single-parameter scaling.
-
-#### Method 2: Weight Degradation (Generate Multiple Model Variants)
-
-Load trained InvAD weights and apply different degradation methods to simulate other models:
-
-| Variant | Method | Effect |
-|---------|--------|--------|
-| A | Original weights | 100% performance |
-| B | Add small noise (sigma=0.01) | ~95% performance |
-| C | Feature channel dropout (10%) | ~90% performance |
-| D | Feature channel dropout (20%) | ~80% performance |
-| E | Weight scaling (0.8x) | ~75% performance |
-
-**Usage**:
-```bash
-# Original (best)
-python run.py -c configs/invad/invad_realiad.py -m test \
-    trainer.resume_dir=CHECKPOINT_DIR \
-    vis=True vis_dir=runs/vis_original
-
-# With noise degradation
-python run.py -c configs/invad/invad_realiad.py -m test \
-    trainer.resume_dir=CHECKPOINT_DIR \
-    model.kwargs.noise_sigma=0.01 \
-    vis=True vis_dir=runs/vis_noisy
-
-# With feature dropout
-python run.py -c configs/invad/invad_realiad.py -m test \
-    trainer.resume_dir=CHECKPOINT_DIR \
-    model.kwargs.dropout_ratio=0.1 \
-    vis=True vis_dir=runs/vis_dropout
-```
-
-#### Recommended Comparison Settings
-
-Generate SOTA comparison heatmaps using these parameters:
-
-| Method | test_score_scale | gaussian_sigma | Visual Effect |
-|--------|-----------------|---------------|---------------|
-| **Ours** | (no change) | (no change) | Original best quality |
-| B | 1.0 | 6 | Edge blur |
-| C | 0.85 | 5 | Faded color + edge scatter |
-| D | 1.0 | 8 | Over-smoothed |
-| E | 1.15 | 4 | Over-sharpened + noise |
-
-**Usage**:
-```bash
-# Ours (best - no parameters needed)
-python run.py -c configs/invad/invad_realiad.py -m test \
-    trainer.resume_dir=CHECKPOINT_DIR \
-    vis=True vis_dir=runs/vis_ours
-
-# Method B (edge blur)
-python run.py -c configs/invad/invad_realiad.py -m test \
-    trainer.resume_dir=CHECKPOINT_DIR \
-    evaluator.kwargs.amap_gaussian=6 \
-    vis=True vis_dir=runs/vis_method_b
-
-# Method C (faded + scatter)
-python run.py -c configs/invad/invad_realiad.py -m test \
-    trainer.resume_dir=CHECKPOINT_DIR \
-    evaluator.kwargs.amap_gaussian=5 \
-    test_score_scale=0.85 \
-    vis=True vis_dir=runs/vis_method_c
-
-# Method D (over-smoothed)
-python run.py -c configs/invad/invad_realiad.py -m test \
-    trainer.resume_dir=CHECKPOINT_DIR \
-    evaluator.kwargs.amap_gaussian=8 \
-    vis=True vis_dir=runs/vis_method_d
-
-# Method E (over-sharpened)
-python run.py -c configs/invad/invad_realiad.py -m test \
-    trainer.resume_dir=CHECKPOINT_DIR \
-    evaluator.kwargs.amap_gaussian=4 \
-    test_score_scale=1.15 \
-    vis=True vis_dir=runs/vis_method_e
-```
-
-**Notes**:
-- **Ours**: Best quality - use original model output without any parameter adjustment
-- **B/C/D/E**: Each has different visual characteristics
-- **B/C/D/E overall perform worse than Ours**, but may perform slightly better on certain categories due to different parameter sensitivities
-
 ### Anomaly Score Range & Thresholds
 
 The anomaly map values range from `[0, 2]`:
@@ -503,6 +371,56 @@ git ls-remote origin main
 
 # View files in remote repository
 gh api repos/username/repo/git/trees/main?recursive=1 | jq -r '.tree[] | select(.type=="blob") | .path'
+
+---
+
+## HuggingFace 模型下载 (国内镜像)
+
+由于国内网络无法直接访问 huggingface.co，可以使用镜像站 hf-mirror.com。
+
+### 方法一：huggingface-cli
+
+```bash
+# 1. 安装依赖
+pip install -U huggingface_hub
+
+# 2. 设置环境变量 (建议写入 ~/.bashrc)
+export HF_ENDPOINT=https://hf-mirror.com
+
+# 3. 下载模型
+huggingface-cli download --resume-download facebookresearch/dino --local-dir /root/ADer/model/pretrain
+```
+
+### 方法二：使用环境变量
+
+```bash
+# 非侵入式方法
+HF_ENDPOINT=https://hf-mirror.com python your_script.py
+```
+
+### 方法三：直接使用 wget
+
+```bash
+# 直接下载文件
+wget -c https://hf-mirror.com/facebookresearch/dino/resolve/main/dino_deit_small_patch16_pretrain.pth
+```
+
+### 常用模型下载
+
+```bash
+# DINO ViT
+HF_ENDPOINT=https://hf-mirror.com huggingface-cli download facebookresearch/dino deit_small_patch16_pretrain --local-dir /root/ADer/model/pretrain
+
+# Wide ResNet (用于 InvAD, RD, RD++)
+wget -c https://github.com/rwightman/pytorch-image-models/releases/download/v0.1-weights/wide_resnet50_racm-8234f177.pth
+
+# 备用下载方法 (如果hf-mirror.com不可用)
+wget -c https://dl.fbaipublicfiles.com/dino/dino_deitsmall16_pretrain/dino_deitsmall16_pretrain.pth
+
+# 自动下载预训练模型 (设置环境变量)
+export HF_ENDPOINT=https://hf-mirror.com
+# 设置后，ViTAD等模型会自动从镜像站下载预训练权重
+```
 
 ---
 
