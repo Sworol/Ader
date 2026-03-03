@@ -420,6 +420,13 @@ wget -c https://dl.fbaipublicfiles.com/dino/dino_deitsmall16_pretrain/dino_deits
 # 自动下载预训练模型 (设置环境变量)
 export HF_ENDPOINT=https://hf-mirror.com
 # 设置后，ViTAD等模型会自动从镜像站下载预训练权重
+
+# Git Push 使用科学加速
+# 在服务器上执行git push前需要先执行科学加速脚本
+source /etc/waas-script/proxy.sh
+git push origin main
+# 取消科学加速
+source /etc/waas-script/unset_proxy.sh
 ```
 
 ---
