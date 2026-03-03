@@ -427,6 +427,12 @@ source /etc/waas-script/proxy.sh
 git push origin main
 # 取消科学加速
 source /etc/waas-script/unset_proxy.sh
+
+# 训练好的权重文件夹重命名
+# 为了方便管理，将训练完成的模型文件夹重命名为更简洁的格式
+# 例如：DRAEMTrainer_configs_benchmark_draem_draem_256_100e_20260302-222837 -> DRAEM_trained
+mv DRAEMTrainer_configs_benchmark_draem_draem_256_100e_20260302-222837 DRAEM_trained
+mv InvADTrainer_configs_benchmark_invad_invad_256_100e_20260302-152602 InvAD_trained
 ```
 
 ---
