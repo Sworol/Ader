@@ -90,6 +90,8 @@ class SimpleNetTrainer(BaseTrainer):
 
 	@torch.no_grad()
 	def test(self):
+		torch.cuda.empty_cache()
+		torch.cuda.synchronize()
 		if self.master:
 			if os.path.exists(self.tmp_dir):
 				shutil.rmtree(self.tmp_dir)
