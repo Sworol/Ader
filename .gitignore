@@ -48,6 +48,15 @@ Thumbs.db
 
 # Temporary files
 *.tmp
+
+# Model weights and downloads
+*.pth
+*.pt
+*.safetensors
+hfd.sh
+wget-log*
+resnet-34/
+
 *.bak
 *.zip
 *.tar.gz
