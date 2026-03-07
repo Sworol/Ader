@@ -61,10 +61,10 @@ class cfg(cfg_common, cfg_dataset_default, cfg_model_mambaad):
 		]
 
 		# ==> modal
-		checkpoint_path = 'model/pretrain/resnet34-43635321.pth'
+		checkpoint_path = '/root/ADer/resnet-34/pytorch_model.bin'
 		self.model_t = Namespace()
 		self.model_t.name = 'timm_resnet34'
-		self.model_t.kwargs = dict(pretrained=True, checkpoint_path='',
+		self.model_t.kwargs = dict(pretrained=False, checkpoint_path=checkpoint_path,
 								   strict=False, features_only=True, out_indices=[1, 2, 3])
 		self.model_s = dict(
 			depths_decoder=[3, 4, 6, 3],

@@ -498,10 +498,11 @@ class PyramidFlow(nn.Module):
         self.nf = SequentialNF(modules) if savemem else SequentialNet(modules)
 
         if resnet is not None:
+            relu = getattr(resnet, 'relu', getattr(resnet, 'act1', None))
             self.inconv = nn.Sequential(
                 resnet.conv1,
                 resnet.bn1,
-                resnet.relu,
+                relu,
                 resnet.maxpool,
                 resnet.layer1
             )# 1024->256
@@ -576,7 +577,7 @@ class PYRAMIDFLOW(torch.nn.Module):
         # self.net_proj = Projection(1536)
         # self.net_disc = Discriminator(in_planes=1536)
         self.model_backbone = get_model(model_backbone)
-        self.net_pyramidflow = PyramidFlow(resnet=self.model_backbone, channel=64, num_level=4, num_stack=4, ksize=7, vn_dims=(0,1), batchsize=batchsize,savemem=False)
+        self.net_pyramidflow = PyramidFlow(resnet=self.model_backbone, channel=256, num_level=4, num_stack=4, ksize=7, vn_dims=(0,1), batchsize=batchsize,savemem=False)
         # self.frozen_layers = ['net_backbone']
         self.frozen_layers = ['inconv']
 

@@ -17,7 +17,7 @@ class cfg(cfg_common, cfg_dataset_default, cfg_model_pyramidflow):
 		self.fvcore_b = 2
 		self.fvcore_c = 3
 		self.seed = 42
-		self.size = 1024
+		self.size = 256
 		self.test_size = 256
 		self.epoch_full = 100
 		self.warmup_epochs = 0
@@ -62,10 +62,10 @@ class cfg(cfg_common, cfg_dataset_default, cfg_model_pyramidflow):
 		]
 
 		# ==> modal
-		checkpoint_path = 'model/pretrain/resnet18-f37072fd.pth'
+		checkpoint_path = '/root/.cache/torch/hub/checkpoints/wide_resnet50_2-95faca4d.pth'
 		self.model_backbone = Namespace()
-		self.model_backbone.name = 'tv_resnet18'
-		self.model_backbone.kwargs = dict(pretrained=True, checkpoint_path=checkpoint_path, strict=False)
+		self.model_backbone.name = 'timm_wide_resnet50_2'
+		self.model_backbone.kwargs = dict(pretrained=False, checkpoint_path=checkpoint_path, strict=False)
 		self.model = Namespace()
 		self.model.name = 'pyramidflow'
 		self.model.kwargs = dict(pretrained=False, checkpoint_path='', strict=True,

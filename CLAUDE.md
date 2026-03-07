@@ -463,4 +463,23 @@ bash /root/ADer/train_helper.sh wait
 # Start new model training
 bash /root/ADer/train_helper.sh start configs/vitad/vitad_realiad.py ViTAD
 ```
+
+---
+
+## Model Performance Ranking (VISA)
+
+Based on training results with 100 epochs on VISA dataset (image size 256x256):
+
+| Rank | Model | mAUROC_sp_max | Best Epoch | Status |
+|------|-------|:-------------:|:----------:|--------|
+| 1 | **RD++** | **93.814** | 100 | ✅ Complete |
+| 2 | **ViTAD** | **90.586** | 100 | ✅ Complete |
+| 3 | **InvAD** | **90.462** | 100 | ✅ Complete |
+| 4 | **UniAD** | **89.099** | 100 | ✅ Complete |
+| 5 | **CFLOW** | **85.281** | 100 | ✅ Complete |
+| 6 | **DRAEM** | **56.055** | 100 | ✅ Complete |
+| 7 | **CFA** | **50.537** | 100 | ✅ Complete |
+| 8 | **SimpleNet** | N/A | 100 | ⚠️ Trained but not tested |
+
+**Note**: RD++ significantly outperforms other models with 93.814 mAUROC_sp_max, about 3.2 points higher than the second-place ViTAD (90.586).
 ```
