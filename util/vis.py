@@ -18,6 +18,12 @@ def vis_rgb_gt_amp(img_paths, imgs, img_masks, anomaly_maps, method, root_out, d
     if imgs.shape[-1] != img_masks.shape[-1]:
         imgs = F.interpolate(imgs, size=img_masks.shape[-1], mode='bilinear', align_corners=False)
     for idx, (img_path, img, img_mask, anomaly_map) in enumerate(zip(img_paths, imgs, img_masks, anomaly_maps)):
+        # Handle extra dimensions for mask and anomaly_map
+        while img_mask.ndim > 2:
+            img_mask = img_mask.squeeze(0) if img_mask.shape[0] == 1 else img_mask.squeeze(-1)
+        while anomaly_map.ndim > 2:
+            anomaly_map = anomaly_map.squeeze(0) if anomaly_map.shape[0] == 1 else anomaly_map.squeeze(-1)
+        
         parts = img_path.split('/')
         needed_parts = parts[1:-1]
         specific_root = '/'.join(needed_parts)
@@ -38,11 +44,13 @@ def vis_rgb_gt_amp(img_paths, imgs, img_masks, anomaly_maps, method, root_out, d
         # RGB image with anomaly map
         anomaly_map = anomaly_map / anomaly_map.max()
         anomaly_map = cm.jet(anomaly_map)
-        # anomaly_map = cm.rainbow(anomaly_map)
         anomaly_map = (anomaly_map[:, :, :3] * 255).astype('uint8')
         anomaly_map = Image.fromarray(anomaly_map)
         img_rec_anomaly_map = Image.blend(img_rec, anomaly_map, alpha=0.4)
         img_rec_anomaly_map.save(img_ano_path)
-        # mask
-        img_mask = Image.fromarray((img_mask * 255).astype(np.uint8).transpose(1, 2, 0).repeat(3, axis=2))
+        # mask - handle both 2D and 3D cases
+        if img_mask.ndim == 2:
+            img_mask = np.stack([img_mask] * 3, axis=-1)
+        img_mask = (img_mask * 255).astype(np.uint8)
+        img_mask = Image.fromarray(img_mask)
         img_mask.save(mask_path)

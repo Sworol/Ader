@@ -93,7 +93,7 @@ class RescaleSegmentor:
         self.target_size = target_size
         self.smoothing = 4
 
-    def convert_to_segmentation(self, patch_scores, features):
+    def convert_to_segmentation(self, patch_scores, features=None, return_features=True):
 
         with torch.no_grad():
             if isinstance(patch_scores, np.ndarray):
@@ -106,33 +106,32 @@ class RescaleSegmentor:
             _scores = _scores.squeeze(1)
             patch_scores = _scores.cpu().numpy()
 
-            if isinstance(features, np.ndarray):
-                features = torch.from_numpy(features)
-            features = features.permute(0, 3, 1, 2)
-            if self.target_size[0] * self.target_size[1] * features.shape[0] * features.shape[1] >= 2 ** 31:
-                subbatch_size = int((2 ** 31 - 1) / (self.target_size[0] * self.target_size[1] * features.shape[1]))
-                interpolated_features = []
-                for i_subbatch in range(int(features.shape[0] / subbatch_size + 1)):
-                    subfeatures = features[i_subbatch * subbatch_size:(i_subbatch + 1) * subbatch_size]
-                    subfeatures = subfeatures.unsuqeeze(0) if len(subfeatures.shape) == 3 else subfeatures
-                    subfeatures = F.interpolate(
-                        subfeatures, size=self.target_size, mode="bilinear", align_corners=False
+            features_out = None
+            if return_features and features is not None:
+                if isinstance(features, np.ndarray):
+                    features = torch.from_numpy(features)
+                features = features.permute(0, 3, 1, 2)
+                if self.target_size[0] * self.target_size[1] * features.shape[0] * features.shape[1] >= 2 ** 31:
+                    subbatch_size = int((2 ** 31 - 1) / (self.target_size[0] * self.target_size[1] * features.shape[1]))
+                    interpolated_features = []
+                    for i_subbatch in range(int(features.shape[0] / subbatch_size + 1)):
+                        subfeatures = features[i_subbatch * subbatch_size:(i_subbatch + 1) * subbatch_size]
+                        subfeatures = subfeatures.unsuqeeze(0) if len(subfeatures.shape) == 3 else subfeatures
+                        subfeatures = F.interpolate(
+                            subfeatures, size=self.target_size, mode="bilinear", align_corners=False
+                        )
+                        interpolated_features.append(subfeatures)
+                    features = torch.cat(interpolated_features, 0)
+                else:
+                    features = F.interpolate(
+                        features, size=self.target_size, mode="bilinear", align_corners=False
                     )
-                    interpolated_features.append(subfeatures)
-                features = torch.cat(interpolated_features, 0)
-            else:
-                features = F.interpolate(
-                    features, size=self.target_size, mode="bilinear", align_corners=False
-                )
-            features = features.cpu().numpy()
+                features_out = [feature for feature in features.cpu().numpy()]
 
         return [
             ndimage.gaussian_filter(patch_score, sigma=self.smoothing)
             for patch_score in patch_scores
-        ], [
-            feature
-            for feature in features
-        ]
+        ], features_out
 
 
 class NetworkFeatureAggregator(torch.nn.Module):
@@ -769,8 +768,8 @@ class SimpleNet(torch.nn.Module):
     def predict(self, inputs):
         """Infer score and mask for a batch of images."""
         images = inputs['img']
-        images = images.cuda()
-        _ = self.forward_modules.eval()
+        # images = images.cuda()  # 已经在 GPU 上了，不需要再次移动
+        # _ = self.forward_modules.eval()  # 不需要，模型已经是 eval 模式
 
         batchsize = images.shape[0]
         if self.pre_proj > 0:
@@ -799,7 +798,7 @@ class SimpleNet(torch.nn.Module):
             scales = patch_shapes[0]
             patch_scores = patch_scores.reshape(batchsize, scales[0], scales[1])
             features = features.reshape(batchsize, scales[0], scales[1], -1)
-            masks, features = self.anomaly_segmentor.convert_to_segmentation(patch_scores, features)
+            masks, _ = self.anomaly_segmentor.convert_to_segmentation(patch_scores, return_features=False)
             preds = np.stack(masks)
         return image_scores, preds
 

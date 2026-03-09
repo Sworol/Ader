@@ -109,12 +109,7 @@ class SimpleNetTrainer(BaseTrainer):
 			test_data = next(test_loader)
 			self.set_input(test_data)
 			self.scores, self.preds = self.net.net_simplenet.predict({'img': self.imgs})
-			# self.forward()
-			# self.net.predict()
-			loss_cos = self.loss_terms['sum'](self.true_loss, self.fake_loss)
-			update_log_term(self.log_terms.get('sum'), reduce_tensor(loss_cos, self.world_size).clone().detach().item(), 1, self.master)
 			# get anomaly maps
-			# anomaly_map, _ = self.evaluator.cal_anomaly_map(self.feats_t, self.feats_s, [self.imgs.shape[2], self.imgs.shape[3]], uni_am=False, amap_mode='add', gaussian_sigma=4)
 			anomaly_map = self.preds
 			anomaly_score = self.scores
 			self.imgs_mask[self.imgs_mask > 0.5], self.imgs_mask[self.imgs_mask <= 0.5] = 1, 0
@@ -130,8 +125,6 @@ class SimpleNetTrainer(BaseTrainer):
 			cls_names.append(np.array(self.cls_name))
 			anomalys.append(self.anomaly.cpu().numpy().astype(int))
 			t2 = get_timepc()
-			update_log_term(self.log_terms.get('batch_t'), t2 - t1, 1, self.master)
-			print(f'\r{batch_idx}/{test_length}', end='') if self.master else None
 			# ---------- log ----------
 			if self.master:
 				if batch_idx % self.cfg.logging.test_log_per == 0 or batch_idx == test_length:
@@ -171,7 +164,6 @@ class SimpleNetTrainer(BaseTrainer):
 				msg['Name'].append(cls_name)
 				avg_act = True if len(self.cls_names) > 1 and idx == len(self.cls_names) - 1 else False
 				msg['Name'].append('Avg') if avg_act else None
-				# msg += f'\n{cls_name:<10}'
 				for metric in self.metrics:
 					metric_result = metric_results[metric] * 100
 					self.metric_recorder[f'{metric}_{cls_name}'].append(metric_result)
