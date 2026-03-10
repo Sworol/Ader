@@ -28,7 +28,17 @@ CUDA_VISIBLE_DEVICES=0 python run.py -c configs/METHOD/METHOD_cfg.py -m test vis
 ```
 
 ### Override Config Options
-Pass overrides via command line: `run.py -c config.py -m train data.root=custom/path`
+Pass overrides via command line:
+```bash
+# Training with custom dataset
+python run.py -c configs/METHOD/METHOD_cfg.py -m train data.root=custom/path
+
+# Testing with custom dataset (also works for visualization)
+python run.py -c configs/METHOD/METHOD_cfg.py -m test data.root=data/visa
+
+# Visualization
+python run.py -c configs/METHOD/METHOD_cfg.py -m test vis=True vis_dir=OUTPUT_DIR data.root=data/visa
+```
 
 ### Checkpoint Files
 Training saves two checkpoint files in the log directory:
