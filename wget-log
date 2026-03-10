@@ -1,6 +1,0 @@
---2026-03-07 17:23:10--  https://hf-mirror.com/rwightman/pytorch-image-models/resolve/main/resnet34-43635321.pth
-正在解析主机 hf-mirror.com (hf-mirror.com)... 160.16.86.14
-正在连接 hf-mirror.com (hf-mirror.com)|160.16.86.14|:443... 已连接。
-已发出 HTTP 请求，正在等待回应... 404 Not Found
-2026-03-07 17:23:11 错误 404：Not Found。
-
