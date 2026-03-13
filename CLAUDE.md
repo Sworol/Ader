@@ -492,4 +492,210 @@ Based on training results with 100 epochs on VISA dataset (image size 256x256):
 | 8 | **SimpleNet** | N/A | 100 | ⚠️ Trained but not tested |
 
 **Note**: RD++ significantly outperforms other models with 93.814 mAUROC_sp_max, about 3.2 points higher than the second-place ViTAD (90.586).
+
+---
+
+## GPU Training Configuration (RTX 3090 24GB x 8)
+
+### Single GPU Training
+- **GPU**: RTX 3090 (24GB)
+- **Batch size**: 96 (fills ~21.8GB VRAM)
+- **Training time (RD on Real-IAD)**: ~34 hours for 100 epochs
+- **Iterations**: ~1560 per epoch (150K+ samples)
+- **Speed**: ~0.78 sec/iter
+
+### Batch Size Guidelines for RTX 3090 (24GB)
+| Model | Max Batch | VRAM Usage | Notes |
+|-------|-----------|------------|-------|
+| RD/RD++ | 96 | ~21.8GB | Heavy model (80M params) |
+| InvAD | 48-64 | ~18-22GB | Depends on image size |
+| ViTAD | 48-64 | ~18-22GB | Similar to InvAD |
+| UniAD | 48-64 | ~18-22GB | Similar to InvAD |
+
+### Multi-GPU Training (DDP)
+```bash
+# 8 GPUs, batch=96 total (12 per GPU)
+CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 python -m torch.distributed.launch \
+  --nproc_per_node=8 run.py -c configs/rd/rd_realiad.py -m train
+
+# Speedup: ~7-8x faster than single GPU
+# RD on Real-IAD: ~4-5 hours with 8 GPUs
 ```
+
+### HuggingFace Mirror (China)
+```bash
+export HF_ENDPOINT=https://hf-mirror.com
+# Required for downloading pretrained weights in China
+```
+
+### Environment
+- **Conda env**: `restored_auto` (torch 2.1.2, mmcv 2.1.0, timm 1.0.25)
+- **Numpy fix**: `pip install "numpy<2"` required for torch 2.1.x
+```
+
+---
+
+## Real-IAD Training Session (2026-03-13) - Experience Summary
+
+### Multi-Model Parallel Training
+
+**Strategy**: Run multiple models simultaneously on idle GPUs to maximize resource utilization.
+
+```bash
+# RD (GPU 5) - batch=96, ~21.8GB VRAM
+CUDA_VISIBLE_DEVICES=5 python run.py -c configs/rd/rd_realiad.py -m train
+
+# RD++ (GPU 6) - batch=64, ~21.2GB VRAM
+CUDA_VISIBLE_DEVICES=6 python run.py -c configs/rdpp/rdpp_realiad.py -m train
+
+# DeSTSeg (GPU 1) - batch=64, ~19GB VRAM
+CUDA_VISIBLE_DEVICES=1 python run.py -c configs/destseg/destseg_realiad.py -m train
+```
+
+### Training Time Estimates (Real-IAD, 100 epochs)
+
+| Model | GPU | Batch | Iter/epoch | Speed | Total Time |
+|-------|-----|-------|------------|-------|------------|
+| RD | RTX 3090 | 96 | 60,600 | ~0.63s/iter | ~12 hours |
+| RD++ | RTX 3090 | 64 | 90,900 | ~2.2s/iter | ~55 hours |
+| DeSTSeg | RTX 3090 | 64 | 90,900 | ~0.57s/iter | ~14 hours |
+
+**Note**: RD++ is slower due to more complex data augmentation (DTD texture mixing).
+
+### DTD Dataset (Required for RD++ and DeSTSeg)
+
+**Download** (from Oxford VGG):
+```bash
+cd data && wget -c "https://www.robots.ox.ac.uk/~vgg/data/dtd/download/dtd-r1.0.1.tar.gz" -O dtd.tar.gz
+tar -xzf dtd.tar.gz && mv dtd data/dtd
+```
+
+**Config**:
+```python
+# configs/rdpp/rdpp_realiad.py
+self.data.anomaly_source_path = 'data/dtd/images/'
+
+# configs/destseg/destseg_realiad.py
+self.data.anomaly_source_path = 'data/dtd/images/'
+```
+
+DTD provides texture patterns for anomaly synthesis during training.
+
+### Pretrained Weights - Auto-Download via timm
+
+**No manual download needed!** When `pretrained=True`, timm automatically downloads from HuggingFace:
+
+```python
+# Config example
+self.model_t.kwargs = dict(pretrained=True, checkpoint_path='', strict=False, ...)
+```
+
+**Environment setup**:
+```bash
+export HF_ENDPOINT=https://hf-mirror.com  # China mirror
+```
+
+**Weights cached at**: `~/.cache/huggingface/hub/`
+
+**Common models**:
+- `timm/resnet18.a1_in1k` - DeSTSeg (47MB)
+- `timm/wide_resnet50_2.racm_in1k` - RD/RD++ (264MB)
+
+### Bug Fixes
+
+**DeSTSeg trainer KeyError: 'img_path'**:
+```python
+# trainer/destseg_trainer.py line 64
+# Before (crashes in train mode):
+self.img_path = inputs['img_path']
+
+# After (safe fallback):
+self.img_path = inputs.get('img_path', '')
+```
+
+Reason: DeSTSeg dataset only returns `img_path` in test mode, not train mode.
+
+### GPU Resource Monitoring
+
+```bash
+# Check GPU usage
+nvidia-smi --query-gpu=index,utilization.gpu,memory.used --format=csv,noheader
+
+# Find idle GPUs (<10% util, <1GB used)
+nvidia-smi --query-gpu=index,utilization.gpu,memory.used --format=csv,noheader | \
+  awk -F', ' '{if($2+0 < 10 && $3+0 < 1000) print "GPU"$1": IDLE"}'
+```
+
+### Log Monitoring
+
+```bash
+# Check training progress
+tail -f runs/*/show_train/log_*.txt | grep "Train:"
+
+# Check latest loss
+tail -5 /mnt/vdd/wcc/Ader/logs/rd_train.log
+```
+
+### Lessons Learned
+
+1. **Don't manually download pretrained weights** - timm handles it automatically via HuggingFace
+2. **Use hf-mirror.com in China** - Set `HF_ENDPOINT` environment variable
+3. **Fix DeSTSeg img_path issue** - Use `.get()` with default empty string
+4. **Batch size tuning** - RD can use batch=96 (21.8GB), RD++ needs batch=64 due to DTD augmentation
+5. **Multi-GPU parallel training** - Run independent models on different GPUs for efficiency
+6. **Training logs** - Check `runs/{TRAINER}_{CONFIG}_{TIMESTAMP}/show_train/log_*.txt`
+
+---
+
+## Conda Environment - Multi-User Setup (2026-03-13)
+
+### Problem: Environments Showing in Different Locations
+
+```bash
+conda env list
+
+# Output:
+# base                  *  /home/hnu1/anaconda3
+# GLC                      /home/hnu1/anaconda3/envs/GLC
+# ... (other envs in /home/hnu1/anaconda3/envs/)
+# go-tooling               /home/wuchengcheng1/.conda/envs/go-tooling
+# restored_auto            /home/wuchengcheng1/.conda/envs/restored_auto
+```
+
+### Root Cause: Permission Issue
+
+| User | Conda Root | Env Path |
+|------|------------|----------|
+| hnu1 | `/home/hnu1/anaconda3` | `/home/hnu1/anaconda3/envs/` |
+| wuchengcheng1 | `/home/hnu1/anaconda3` (shared) | `/home/wuchengcheng1/.conda/envs/` (user-local) |
+
+**Why**: User `wuchengcheng1` has no write permission to `/home/hnu1/anaconda3/envs/`, so conda automatically creates environments in user's home directory `~/.conda/envs/`.
+
+### Verification
+```bash
+# Check current user
+whoami  # wuchengcheng1
+
+# Test write permission
+touch /home/hnu1/anaconda3/envs/test_permission  # Permission denied
+
+# Conda root (same for all users)
+which conda  # /home/hnu1/anaconda3/bin/conda
+```
+
+### Impact: None
+
+- **Same conda installation** - All users share `/home/hnu1/anaconda3`
+- **All environments work normally** - `conda activate <any_env>` works
+- **All environments listed** - `conda env list` shows all envs (just grouped by path)
+
+### This is Expected Behavior
+
+Conda's multi-user design:
+- System-level conda: `/home/hnu1/anaconda3`
+- User-level environments: `~/.conda/envs/` (no root permission needed)
+- Prevents cross-user permission conflicts
+
+### Recommendation
+
+**Keep as-is** - no action needed. This is the standard multi-user conda setup.

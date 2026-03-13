@@ -45,7 +45,7 @@ class MAMBAADTrainer(BaseTrainer):
         self.imgs_mask = inputs['img_mask'].cuda()
         self.cls_name = inputs['cls_name']
         self.anomaly = inputs['anomaly']
-        self.img_path = inputs['img_path']
+        self.img_path = inputs.get('img_path', '')
         self.bs = self.imgs.shape[0]
 
 

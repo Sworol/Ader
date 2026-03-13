@@ -61,7 +61,7 @@ class DeSTSegTrainer(BaseTrainer):
         self.imgs_mask = inputs['img_mask'].cuda()
         self.cls_name = inputs['cls_name']
         self.anomaly = inputs['anomaly']
-        self.img_path = inputs['img_path']
+        self.img_path = inputs.get('img_path', '')
 
     def forward(self):
         self.output_segmentation, self.output_de_st, self.output_de_st_list, self.new_mask = self.net(self.imgs, self.ori_imgs, self.imgs_mask)

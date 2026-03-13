@@ -14,15 +14,16 @@ class cfg(cfg_common, cfg_dataset_default, cfg_model_mambaad):
 		cfg_dataset_default.__init__(self)
 		cfg_model_mambaad.__init__(self)
 
-		self.fvcore_b = 1
-		self.fvcore_c = 3
+		self.fvcore_b = 0
+		self.fvcore_c = 0
+		self.fvcore_is = False
 		self.seed = 42
 		self.size = 256
 		self.epoch_full = 100
 		self.warmup_epochs = 0
 		self.test_start_epoch = self.epoch_full
 		self.test_per_epoch = self.epoch_full // 10
-		self.batch_train = 16  # official 16
+		self.batch_train = 4  # reduced for GPU memory
 		self.batch_test_per = 16
 		self.lr = 0.005 * self.batch_train / 16
 		self.weight_decay = 0.0001
@@ -37,7 +38,7 @@ class cfg(cfg_common, cfg_dataset_default, cfg_model_mambaad):
 
 		# ==> data
 		self.data.type = 'DefaultAD'
-		self.data.root = 'data/mvtec'
+		self.data.root = 'data/visa'
 		self.data.meta = 'meta.json'
 		self.data.cls_names = []
 
@@ -61,14 +62,13 @@ class cfg(cfg_common, cfg_dataset_default, cfg_model_mambaad):
 		]
 
 		# ==> modal
-		checkpoint_path = '/root/ADer/resnet-34/pytorch_model.bin'
 		self.model_t = Namespace()
-		self.model_t.name = 'timm_resnet34'
-		self.model_t.kwargs = dict(pretrained=False, checkpoint_path=checkpoint_path,
+		self.model_t.name = 'timm_wide_resnet50_2'
+		self.model_t.kwargs = dict(pretrained=False, checkpoint_path='model/pretrain/wide_resnet50_racm-8234f177.pth',
 								   strict=False, features_only=True, out_indices=[1, 2, 3])
 		self.model_s = dict(
 			depths_decoder=[3, 4, 6, 3],
-			scan_type='hilbert',
+			scan_type='scan',
 			num_direction=8,
 		)
 		self.model = Namespace()

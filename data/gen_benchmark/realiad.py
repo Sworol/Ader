@@ -1,6 +1,5 @@
 import os
 import json
-from torch.utils.data import Dataset, DataLoader
 
 class MVTecSolver(object):
     CLSNAMES = [

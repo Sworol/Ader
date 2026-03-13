@@ -48,15 +48,17 @@ def deconv2x2(in_planes, out_planes, stride = 1, groups = 1, dilation = 1):
 class PatchExpand2D(nn.Module):
     def __init__(self, dim, dim_scale=2, norm_layer=nn.LayerNorm):
         super().__init__()
-        self.dim = dim*2
+        self.dim = dim
         self.dim_scale = dim_scale
-        self.expand = nn.Linear(self.dim, dim_scale*self.dim, bias=False)
-        self.norm = norm_layer(self.dim // dim_scale)
+        # Expand channels for spatial upsampling: C -> C * dim_scale^2
+        # Then rearrange: (B, H, W, C*4) -> (B, 2H, 2W, C)
+        self.expand = nn.Linear(dim, dim*dim_scale*dim_scale, bias=False)
+        self.norm = norm_layer(dim)
 
     def forward(self, x):
         B, H, W, C = x.shape
-        x = self.expand(x)
-        x = rearrange(x, 'b h w (p1 p2 c)-> b (h p1) (w p2) c', p1=self.dim_scale, p2=self.dim_scale, c=C//self.dim_scale)
+        x = self.expand(x)  # B, H, W, C*4 (512 -> 2048)
+        x = rearrange(x, 'b h w (c p1 p2)-> b (h p1) (w p2) c', p1=self.dim_scale, p2=self.dim_scale, c=C)
         x= self.norm(x)
         return x
 
@@ -503,7 +505,7 @@ class VSSLayer_up(nn.Module):
 		return x
 
 class MambaUPNet(nn.Module):
-	def __init__(self, dims_decoder=[512, 256, 128, 64], depths_decoder=[2, 2, 2, 2],d_state=16, drop_rate=0., attn_drop_rate=0., drop_path_rate=0.2,
+	def __init__(self, in_cha=512, dims_decoder=[512, 512, 512, 512], depths_decoder=[2, 2, 2, 2],d_state=16, drop_rate=0., attn_drop_rate=0., drop_path_rate=0.2,
 				 norm_layer = nn.LayerNorm,scan_type='scan', num_direction=4, ):
 		super().__init__()
 		dpr_decoder = [x.item() for x in torch.linspace(0, drop_path_rate, sum(depths_decoder))][::-1]
@@ -561,26 +563,56 @@ class MambaUPNet(nn.Module):
 
 # ========== MFF & OCE ==========
 class MFF_OCE(nn.Module):
-	def __init__(self, block, layers, width_per_group = 64, norm_layer = None, ):
+	def __init__(self, block, layers, in_chas=[256, 512, 1024], width_per_group = 64, norm_layer = None, ):
+		"""
+		MFF_OCE module for MambaAD.
+
+		Args:
+			block: ResNet block type (BasicBlock or Bottleneck)
+			layers: Number of layers in the bottleneck block
+			in_chas: Input channels from teacher network for each scale [c1, c2, c3]
+					Default is [256, 512, 1024] for wide_resnet50_2 out_indices=[1,2,3]
+					For ResNet-34, use [64, 128, 256]
+		"""
 		super(MFF_OCE, self).__init__()
 		if norm_layer is None:
 			norm_layer = nn.BatchNorm2d
 		self._norm_layer = norm_layer
 		self.base_width = width_per_group
-		self.inplanes = 64 * block.expansion
+		# Use fixed channels independent of block.expansion for MambaUPNet compatibility
+		self.inplanes = 256  # Match input channels from convf
 		self.dilation = 1
-		self.bn_layer = self._make_layer(block, 128, layers, stride=2)
+		self.bn_layer = self._make_layer(block, 128, layers, stride=2)  # 128*4=512 output
 
-		self.conv1 = conv3x3(16 * block.expansion, 32 * block.expansion, 2)
-		self.bn1 = norm_layer(32 * block.expansion)
-		self.conv2 = conv3x3(32 * block.expansion, 64 * block.expansion, 2)
-		self.bn2 = norm_layer(64 * block.expansion)
-		self.conv21 = nn.Conv2d(32 * block.expansion, 32 * block.expansion, 1)
-		self.bn21 = norm_layer(32 * block.expansion)
-		self.conv31 = nn.Conv2d(64 * block.expansion, 64 * block.expansion, 1)
-		self.bn31 = norm_layer(64 * block.expansion)
-		self.convf = nn.Conv2d(64 * block.expansion, 64 * block.expansion, 1)
-		self.bnf = norm_layer(64 * block.expansion)
+		# Project teacher features to working channels (fixed, not scaled by expansion)
+		self.in_chas = in_chas
+		self.proj1 = nn.Sequential(
+			nn.Conv2d(in_chas[0], 64, kernel_size=1, bias=False),
+			norm_layer(64),
+			nn.ReLU(inplace=True)
+		)
+		self.proj2 = nn.Sequential(
+			nn.Conv2d(in_chas[1], 128, kernel_size=1, bias=False),
+			norm_layer(128),
+			nn.ReLU(inplace=True)
+		)
+		self.proj3 = nn.Sequential(
+			nn.Conv2d(in_chas[2], 256, kernel_size=1, bias=False),
+			norm_layer(256),
+			nn.ReLU(inplace=True)
+		)
+
+		# Feature fusion layers (fixed channels, not scaled by expansion)
+		self.conv1 = conv3x3(64, 128, 2)
+		self.bn1 = norm_layer(128)
+		self.conv2 = conv3x3(128, 256, 2)
+		self.bn2 = norm_layer(256)
+		self.conv21 = nn.Conv2d(128, 128, 1)
+		self.bn21 = norm_layer(128)
+		self.conv31 = nn.Conv2d(256, 256, 1)
+		self.bn31 = norm_layer(256)
+		self.convf = nn.Conv2d(256, 256, 1)
+		self.bnf = norm_layer(256)
 		self.relu = nn.ReLU(inplace=True)
 		for m in self.modules():
 			if isinstance(m, nn.Conv2d):
@@ -607,11 +639,17 @@ class MFF_OCE(nn.Module):
 		return nn.Sequential(*layers)
 
 	def forward(self, x):
-		fpn0 = self.relu(self.bn1(self.conv1(x[0])))
-		fpn1 = self.relu(self.bn21(self.conv21(x[1]))) + fpn0
-		sv_features = self.relu(self.bn2(self.conv2(fpn1))) + self.relu(self.bn31(self.conv31(x[2])))
-		sv_features = self.relu(self.bnf(self.convf(sv_features)))
-		sv_features = self.bn_layer(sv_features)
+		# Project teacher features to working channels
+		x0 = self.proj1(x[0])  # 64 ch
+		x1 = self.proj2(x[1])  # 128 ch
+		x2 = self.proj3(x[2])  # 256 ch
+
+		# Feature fusion
+		fpn0 = self.relu(self.bn1(self.conv1(x0)))  # 128 ch, /2 resolution
+		fpn1 = self.relu(self.bn21(self.conv21(x1))) + fpn0  # 128 ch
+		sv_features = self.relu(self.bn2(self.conv2(fpn1))) + self.relu(self.bn31(self.conv31(x2)))  # 256 ch
+		sv_features = self.relu(self.bnf(self.convf(sv_features)))  # 256 ch
+		sv_features = self.bn_layer(sv_features)  # 512 ch (128*4)
 
 		return sv_features.contiguous()
 
@@ -619,8 +657,35 @@ class MAMBAAD(nn.Module):
 	def __init__(self, model_t, model_s):
 		super(MAMBAAD, self).__init__()
 		self.net_t = get_model(model_t)
-		self.mff_oce = MFF_OCE(Bottleneck, 3)
+
+		# Determine teacher output channels based on backbone type
+		# wide_resnet50_2 with out_indices=[1,2,3]: [256, 512, 1024]
+		# resnet34 with out_indices=[1,2,3]: [64, 128, 256]
+		backbone_name = model_t.name.lower()
+		if 'wide_resnet50' in backbone_name or 'wide_resnet_50' in backbone_name:
+			in_chas = [256, 512, 1024]
+		elif 'resnet34' in backbone_name or 'resnet_34' in backbone_name:
+			in_chas = [64, 128, 256]
+		elif 'resnet18' in backbone_name or 'resnet_18' in backbone_name:
+			in_chas = [64, 128, 256]
+		elif 'resnet50' in backbone_name or 'resnet_50' in backbone_name:
+			in_chas = [256, 512, 1024]  # Bottleneck blocks
+		else:
+			# Default to wide_resnet50 channels
+			in_chas = [256, 512, 1024]
+
+		self.mff_oce = MFF_OCE(Bottleneck, 3, in_chas=in_chas)
 		self.net_s = MambaUPNet(depths_decoder=model_s['depths_decoder'], scan_type=model_s['scan_type'], num_direction=model_s['num_direction'])
+
+		# Project student features to match teacher channels
+		# MambaUPNet outputs 3 features at different resolutions
+		# Need to project from 512 channels to teacher's channels
+		self.student_proj = nn.ModuleList([
+			nn.Sequential(
+				nn.Conv2d(512, in_chas[i], kernel_size=1, bias=False),
+				nn.BatchNorm2d(in_chas[i])
+			) for i in range(len(in_chas))
+		])
 
 		self.frozen_layers = ['net_t']
 
@@ -641,7 +706,12 @@ class MAMBAAD(nn.Module):
 	def forward(self, imgs):
 		feats_t = self.net_t(imgs)
 		feats_t = [f.detach() for f in feats_t]
-		feats_s = self.net_s(self.mff_oce(feats_t))
+		# MFF_OCE fuses multi-scale teacher features into single tensor
+		fused_feat = self.mff_oce(feats_t)
+		# MambaUPNet outputs multi-scale student features
+		feats_s = self.net_s(fused_feat)
+		# Project student features to match teacher channels
+		feats_s = [self.student_proj[i](feat) for i, feat in enumerate(feats_s)]
 		return feats_t, feats_s
 
 @MODEL.register_module

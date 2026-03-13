@@ -3,8 +3,16 @@ from torch import optim as optim
 from timm.optim.adafactor import Adafactor
 from timm.optim.adahessian import Adahessian
 from timm.optim.adamp import AdamP
-from timm.optim.nadam import Nadam
-from timm.optim.radam import RAdam
+try:
+	from timm.optim.nadam import Nadam
+except ImportError:
+	# timm>=1.0 renamed Nadam to NAdamLegacy
+	from timm.optim.nadam import NAdamLegacy as Nadam
+try:
+	from timm.optim.radam import RAdam
+except ImportError:
+	# timm>=1.0 renamed RAdam to RAdamLegacy
+	from timm.optim.radam import RAdamLegacy as RAdam
 from timm.optim.rmsprop_tf import RMSpropTF
 from timm.optim.sgdp import SGDP
 from timm.optim.lookahead import Lookahead
