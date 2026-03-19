@@ -77,6 +77,7 @@ class InvADTrainer(BaseTrainer):
 		update_log_term(self.log_terms.get('pixel'), reduce_tensor(loss_mse, self.world_size).clone().detach().item(), 1, self.master)
 	
 	def _finish(self):
+		self.save_checkpoint(force_save=True)
 		log_msg(self.logger, 'finish training')
 		self.writer.close() if self.master else None
 		metric_list = []

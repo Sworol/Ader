@@ -51,7 +51,8 @@ class cfg(cfg_common, cfg_dataset_default, cfg_model_uniad):
 			dict(type='ToTensor'),
 		]
 
-		checkpoint_path = 'model/pretrain/tf_efficientnet_b4_aa-818f208c.pth'
+		# Use HF_ENDPOINT=https://hf-mirror.com for downloading pretrained weights in China
+		checkpoint_path = ''  # Auto-download from timm
 		self.model_backbone = Namespace()
 		self.model_backbone.name = 'timm_tf_efficientnet_b4'
 		self.model_backbone.kwargs = dict(pretrained=True,

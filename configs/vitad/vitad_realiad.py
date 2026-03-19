@@ -19,7 +19,7 @@ class cfg(cfg_common, cfg_dataset_default, cfg_model_vitad):
 		self.warmup_epochs = 0
 		self.test_start_epoch = self.epoch_full
 		self.test_per_epoch = self.epoch_full // 1
-		self.batch_train = 48
+		self.batch_train = 24
 		self.batch_test_per = 8
 		self.lr = 1e-4 * self.batch_train / 8
 		self.weight_decay = 0.0001

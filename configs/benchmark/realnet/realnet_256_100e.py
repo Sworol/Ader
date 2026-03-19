@@ -19,7 +19,7 @@ class cfg(cfg_common, cfg_dataset_default, cfg_model_realnet):
 		self.warmup_epochs = 0
 		self.test_start_epoch = self.epoch_full
 		self.test_per_epoch = self.epoch_full // 10
-		self.batch_train = 16
+		self.batch_train = 8
 		self.batch_test_per = 16
 		self.lr = 1e-4 # * self.batch_train / 8
 		self.weight_decay = 0.0 # adam use 0.0 by default
@@ -49,7 +49,7 @@ class cfg(cfg_common, cfg_dataset_default, cfg_model_realnet):
 		self.data.cls_names = []
 		self.data.resize = self.size
 		self.data.dataset = 'mvtec'
-		self.data.anomaly_types = {'normal':0.5, 'sdas':0.5}
+		self.data.anomaly_types = {'normal':0.5, 'dtd':0.5}
 		self.data.dtd_transparency_range = [0.2, 1.0]
 		self.data.sdas_transparency_range = [0.5, 1.0]
 		self.data.perlin_scale = 6
@@ -77,7 +77,7 @@ class cfg(cfg_common, cfg_dataset_default, cfg_model_realnet):
 		self.model_backbone.name = 'timm_wide_resnet50_2'
 		out_indices = []
 		self.model_backbone.kwargs = dict(pretrained=True,
-									checkpoint_path='',
+									checkpoint_path=checkpoint_path,
 									strict=False,
 									features_only=True, out_indices=out_indices)
 		

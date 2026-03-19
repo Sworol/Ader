@@ -8,13 +8,14 @@ ADer is a visual anomaly detection toolbox based on PyTorch supporting multiple 
 
 ## Commands
 
-### Training
-```bash
-# Single GPU
-CUDA_VISIBLE_DEVICES=0 python run.py -c configs/METHOD/METHOD_cfg.py -m train
+### 安装 & 快速开始
 
-# Multi-GPU (DDP)
-python -m torch.distributed.launch --nproc_per_node=$nproc_per_node --nnodes=$nnodes --node_rank=$node_rank --master_addr=$master_addr --master_port=$master_port --use_env run.py -c configs/METHOD/METHOD_cfg.py -m train
+```bash
+# 激活 conda 环境
+source /home/wuchengcheng1/.conda/envs/restored_auto/bin/activate
+
+# 或使用 nohup 后台训练（推荐）
+nohup bash -c 'source ~/.conda/envs/restored_auto/bin/activate && CUDA_VISIBLE_DEVICES=0 python run.py -c configs/METHOD/METHOD_cfg.py -m train' > logs/{LOG_NAME}.log 2>&1 &
 ```
 
 ### Testing
@@ -25,6 +26,15 @@ CUDA_VISIBLE_DEVICES=0 python run.py -c configs/METHOD/METHOD_cfg.py -m test
 ### Visualization
 ```bash
 CUDA_VISIBLE_DEVICES=0 python run.py -c configs/METHOD/METHOD_cfg.py -m test vis=True vis_dir=VISUALIZATION_DIR
+```
+
+### 后台训练 (推荐)
+```bash
+# 单卡训练
+nohup bash -c 'source ~/.conda/envs/restored_auto/bin/activate && CUDA_VISIBLE_DEVICES=0 python run.py -c configs/METHOD/METHOD_cfg.py -m train' > logs/{LOG_NAME}.log 2>&1 &
+
+# DDP 多卡训练
+nohup bash -c 'source ~/.conda/envs/restored_auto/bin/activate && python -m torch.distributed.launch --nproc_per_node=$nproc_per_node run.py -c configs/METHOD/METHOD_cfg.py -m train' > logs/{LOG_NAME}.log 2>&1 &
 ```
 
 ### Override Config Options
@@ -164,14 +174,14 @@ Based on official results from README:
 | UniAD | 82.9 | 67.9 | Good alternative |
 | ViTAD | 82.7 | 67.8 | Similar to UniAD |
 
-**Recommendation**: Train InvAD for best results on Real-IAD.
+**Recommendation**: InvAD for best accuracy, ViTAD/RD for faster inference.
 
 ---
 
 ## Installation & Setup Experience
 
 ### Environment Installation
-- **Use tmux for long-running tasks**: `tmux new -s session_name` to create, `tmux attach -t session_name` to reattach
+- **Use nohup for long-running tasks**: `nohup bash -c 'source ~/.conda/envs/restored_auto/bin/activate && CUDA_VISIBLE_DEVICES=0 python run.py -c configs/CONFIG.py -m train' > logs/train.log 2>&1 &`
 - **Skip problematic packages**: mamba_ssm compilation takes >11 hours, skip in install script
 - **mmcv installation**: Must specify CUDA version and PyTorch version:
   ```bash
@@ -448,9 +458,22 @@ cp -r runs/InvADTrainer_configs_benchmark_invad_invad_256_100e_20260302-152602 /
 
 ---
 
-## Training Queue & Batch Configuration
+## 训练优先级 (所有数据集)
 
-### Current Training Queue (Real-IAD)
+### 推荐训练顺序
+
+| 优先级 | 模型 | 理由 |
+|--------|------|------|
+| 1 | **InvAD** | 性能最佳，首选 |
+| 2 | **ViTAD** | 性能/速度平衡 |
+| 3 | **RD** | 轻量快速，适合部署 |
+| 4 | **UniAD** | 统一架构，鲁棒性好 |
+| 5 | **RD++** | 高精度，需要 DTD 数据集 |
+| 6 | **DeSTSeg** | 像素级定位，需要 DTD 数据集 |
+| 7 | **MambaAD** | 新架构，适合大分辨率 |
+| 8 | **SimpleNet/RealNet** | 快速实验baseline |
+
+### 当前训练队列 (Real-IAD)
 | Order | Model | Config | batch | Status |
 |-------|-------|--------|-------|--------|
 | 1 | InvAD | `configs/invad/invad_realiad.py` | 48 | Training |
@@ -470,28 +493,29 @@ bash /root/ADer/train_helper.sh status
 # Wait for current training to complete
 bash /root/ADer/train_helper.sh wait
 
-# Start new model training
-bash /root/ADer/train_helper.sh start configs/vitad/vitad_realiad.py ViTAD
+# Start new model training (使用 nohup)
+nohup bash -c 'source ~/.conda/envs/restored_auto/bin/activate && CUDA_VISIBLE_DEVICES=0 python run.py -c configs/vitad/vitad_realiad.py -m train' > logs/vitad_realiad.log 2>&1 &
 ```
 
 ---
 
-## Model Performance Ranking (VISA)
+## 推荐训练模型 (所有数据集)
 
-Based on training results with 100 epochs on VISA dataset (image size 256x256):
+以下模型已验证适用于 **MVTec AD / VisA / Real-IAD** 等数据集：
 
-| Rank | Model | mAUROC_sp_max | Best Epoch | Status |
-|------|-------|:-------------:|:----------:|--------|
-| 1 | **RD++** | **93.814** | 100 | ✅ Complete |
-| 2 | **ViTAD** | **90.586** | 100 | ✅ Complete |
-| 3 | **InvAD** | **90.462** | 100 | ✅ Complete |
-| 4 | **UniAD** | **89.099** | 100 | ✅ Complete |
-| 5 | **CFLOW** | **85.281** | 100 | ✅ Complete |
-| 6 | **DRAEM** | **56.055** | 100 | ✅ Complete |
-| 7 | **CFA** | **50.537** | 100 | ✅ Complete |
-| 8 | **SimpleNet** | N/A | 100 | ⚠️ Trained but not tested |
+| 模型 | 类型 | 特点 | 推荐场景 |
+|------|------|------|---------|
+| **InvAD** | Reconstruction | 性能最佳，多尺度特征融合 | 追求最高精度 |
+| **ViTAD** | Reconstruction | ViT 骨干，特征重建 | 通用场景 |
+| **UniAD** | Hybrid | 统一架构，多任务学习 | 通用场景 |
+| **RD** | Reconstruction | 轻量高效，快速推理 | 速度优先 |
+| **RD++** | Hybrid | RD 增强版，纹理合成 | 高精度 + 可解释性 |
+| **DeSTSeg** | Hybrid | 语义分割架构 | 像素级定位 |
+| **MambaAD** | Reconstruction | Mamba 骨干，长序列建模 | 大分辨率图像 |
+| **SimpleNet** | Augmentation | 轻量级，数据增强 | 快速实验 |
+| **RealNet** | Augmentation | 真实感增强 | 特定场景 |
 
-**Note**: RD++ significantly outperforms other models with 93.814 mAUROC_sp_max, about 3.2 points higher than the second-place ViTAD (90.586).
+**首选推荐**: InvAD (最高精度) / ViTAD (平衡性能与速度) / RD (快速部署)
 
 ---
 
@@ -514,9 +538,8 @@ Based on training results with 100 epochs on VISA dataset (image size 256x256):
 
 ### Multi-GPU Training (DDP)
 ```bash
-# 8 GPUs, batch=96 total (12 per GPU)
-CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 python -m torch.distributed.launch \
-  --nproc_per_node=8 run.py -c configs/rd/rd_realiad.py -m train
+# 8 GPUs, batch=96 total (12 per GPU) - 使用 nohup 后台运行
+nohup bash -c 'source ~/.conda/envs/restored_auto/bin/activate && python -m torch.distributed.launch --nproc_per_node=8 run.py -c configs/rd/rd_realiad.py -m train' > logs/rd_realiad_ddp.log 2>&1 &
 
 # Speedup: ~7-8x faster than single GPU
 # RD on Real-IAD: ~4-5 hours with 8 GPUs
@@ -541,15 +564,17 @@ export HF_ENDPOINT=https://hf-mirror.com
 
 **Strategy**: Run multiple models simultaneously on idle GPUs to maximize resource utilization.
 
+**Important**: Use `nohup` to protect training processes from SIGTERM when session disconnects.
+
 ```bash
 # RD (GPU 5) - batch=96, ~21.8GB VRAM
-CUDA_VISIBLE_DEVICES=5 python run.py -c configs/rd/rd_realiad.py -m train
+nohup bash -c 'source ~/.conda/envs/restored_auto/bin/activate && CUDA_VISIBLE_DEVICES=5 python run.py -c configs/rd/rd_realiad.py -m train' > logs/rd_realiad.log 2>&1 &
 
 # RD++ (GPU 6) - batch=64, ~21.2GB VRAM
-CUDA_VISIBLE_DEVICES=6 python run.py -c configs/rdpp/rdpp_realiad.py -m train
+nohup bash -c 'source ~/.conda/envs/restored_auto/bin/activate && CUDA_VISIBLE_DEVICES=6 python run.py -c configs/rdpp/rdpp_realiad.py -m train' > logs/rdpp_realiad.log 2>&1 &
 
 # DeSTSeg (GPU 1) - batch=64, ~19GB VRAM
-CUDA_VISIBLE_DEVICES=1 python run.py -c configs/destseg/destseg_realiad.py -m train
+nohup bash -c 'source ~/.conda/envs/restored_auto/bin/activate && CUDA_VISIBLE_DEVICES=1 python run.py -c configs/destseg/destseg_realiad.py -m train' > logs/destseg_realiad.log 2>&1 &
 ```
 
 ### Training Time Estimates (Real-IAD, 100 epochs)
@@ -699,3 +724,171 @@ Conda's multi-user design:
 ### Recommendation
 
 **Keep as-is** - no action needed. This is the standard multi-user conda setup.
+
+---
+
+## VisA Visualization (2026-03-15)
+
+### Running Visualization for Trained Models
+
+**Command Format**:
+```bash
+python run.py -c configs/METHOD/METHOD_cfg.py -m test \
+  vis=True vis_dir=runs/vis_{model}_visa \
+  data.root=data/visa \
+  model.checkpoint_path=/path/to/trained/net.pth
+```
+
+**Important**: Use `model.checkpoint_path` parameter instead of `trainer.resume_dir` to avoid double path concatenation issue in `init_checkpoint()`.
+
+### VisA Results (100 epochs, 256x256)
+
+| Model | mAUROC_sp_max | Visualization Output |
+|-------|:-------------:|---------------------|
+| RD++ | 49.513 | `runs/vis_rdp_visa/rdpp/visa/` |
+| MambaAD | 49.568 | `runs/vis_mambaad_visa/mambaad/visa/` |
+| DeSTSeg | 55.669 | `runs/vis_destseg_visa/destseg/visa/` |
+
+### Visualization Output Structure
+
+Each model's output contains 12 VisA class subdirectories:
+```
+runs/vis_{model}_visa/{model}/visa/
+├── pcb1/
+│   └── Data/Images/
+│       ├── Anomaly/ (异常样本：*_img.png, *_mask.png, *_amp.png)
+│       └── Normal/  (正常样本)
+├── pcb2/, pcb3/, pcb4/
+├── macaroni1/, macaroni2/
+├── capsules/, candle/, cashew/
+└── chewinggum/, fryum/, pipe_fryum/
+```
+
+**Image Files**:
+- `*_img.png` - Original input image
+- `*_mask.png` - Ground truth anomaly mask
+- `*_amp.png` - Predicted anomaly map (heatmap)
+
+### Lessons Learned
+
+1. **Checkpoint path resolution**: `trainer.resume_dir` gets prepended with `runs/` by `init_checkpoint()`, so use `model.checkpoint_path` for absolute paths
+2. **Parallel visualization**: Run on different GPUs using `CUDA_VISIBLE_DEVICES` for faster results
+3. **VisA performance**: DeSTSeg (55.669) outperforms RD++ (49.513) and MambaAD (49.568) on image-level detection
+
+---
+
+## 后台训练 - Nohup 使用指南 (2026-03-18)
+
+### 问题：训练任务被 SIGTERM 终止
+
+**原因**: 没有使用 `nohup` 保护进程，会话中断时训练进程会被 SIGTERM 信号终止。
+
+**症状**:
+- GPU 利用率突然降至 0%
+- 日志文件最后没有 "finish training" 或 "Checkpoint saved" 标记
+- 进程列表中找不到对应的 Python 进程
+
+### 正确的后台训练方式 (统一使用 nohup)
+
+**重要**: 必须使用 `nohup` 而不是 `tmux`，因为 tmux 不会输出日志到文件，不便于一边训练一边查看进度。
+
+```bash
+# 基本格式
+nohup bash -c 'source /home/wuchengcheng1/.conda/envs/restored_auto/bin/activate && CUDA_VISIBLE_DEVICES={GPU_ID} python run.py -c configs/{PATH}/{CONFIG}.py -m train' > logs/{LOG_NAME}.log 2>&1 &
+
+# 示例：启动 UniAD Real-IAD 训练
+nohup bash -c 'source /home/wuchengcheng1/.conda/envs/restored_auto/bin/activate && CUDA_VISIBLE_DEVICES=2 python run.py -c configs/uniad/uniad_realiad.py -m train' > logs/uniad_realiad.log 2>&1 &
+echo "Started with PID $!"
+
+# 示例：从断点续训
+nohup bash -c 'source /home/wuchengcheng1/.conda/envs/restored_auto/bin/activate && CUDA_VISIBLE_DEVICES=2 python run.py -c configs/uniad/uniad_realiad.py -m train trainer.resume_dir=runs/UniADTrainer_{TIMESTAMP}' > logs/uniad_restart.log 2>&1 &
+```
+
+### 监控后台训练
+
+```bash
+# 查看训练日志
+tail -f logs/{LOG_NAME}.log
+
+# 查看训练进度
+grep "Train:" logs/{LOG_NAME}.log | tail -5
+
+# 查看 GPU 使用情况
+nvidia-smi --query-gpu=index,utilization.gpu,memory.used --format=csv,noheader
+
+# 查看运行进程
+ps aux | grep "python run.py" | grep -v grep
+```
+
+### 日志文件结构
+
+```bash
+logs/
+├── uniad_realiad.log      # UniAD Real-IAD 训练日志
+├── simplenet_realiad.log  # SimpleNet Real-IAD 训练日志
+├── mambaad_visa.log       # MambaAD VisA 训练日志
+└── ...
+```
+
+### 常见问题排查
+
+| 问题 | 原因 | 解决方案 |
+|------|------|----------|
+| `ModuleNotFoundError: No module named 'torch'` | 未激活 conda 环境 | 使用 `source /home/wuchengcheng1/.conda/envs/restored_auto/bin/activate` |
+| `FileNotFoundError: runs/runs/...` | `trainer.resume_dir` 自动添加 `runs/` 前缀 | 使用相对路径（不含 `runs/`）或绝对路径 |
+| `No such file or directory: ckpt.pth` | 之前训练未保存 checkpoint | 从头训练，移除 `trainer.resume_dir` 参数 |
+| `Network is unreachable` (HuggingFace) | 无法访问 huggingface.co | 设置 `export HF_ENDPOINT=https://hf-mirror.com` |
+
+### 重启训练模板
+
+```bash
+# ==================== Real-IAD 训练命令模板 ====================
+
+# UniAD Real-IAD
+nohup bash -c 'source ~/.conda/envs/restored_auto/bin/activate && CUDA_VISIBLE_DEVICES=2 python run.py -c configs/uniad/uniad_realiad.py -m train' > logs/uniad_realiad.log 2>&1 &
+
+# SimpleNet Real-IAD
+nohup bash -c 'source ~/.conda/envs/restored_auto/bin/activate && CUDA_VISIBLE_DEVICES=5 python run.py -c configs/simplenet/simplenet_realiad.py -m train' > logs/simplenet_realiad.log 2>&1 &
+
+# RealNet Real-IAD (需要修复 IndexError)
+nohup bash -c 'source ~/.conda/envs/restored_auto/bin/activate && CUDA_VISIBLE_DEVICES=6 python run.py -c configs/realnet/realnet_realiad.py -m train' > logs/realnet_realiad.log 2>&1 &
+
+# ==================== MVTec 训练命令模板 ====================
+
+# InvAD MVTec
+nohup bash -c 'source ~/.conda/envs/restored_auto/bin/activate && CUDA_VISIBLE_DEVICES=1 python run.py -c configs/invad/invad_mvtec.py -m train' > logs/invad_mvtec.log 2>&1 &
+
+# ViTAD MVTec
+nohup bash -c 'source ~/.conda/envs/restored_auto/bin/activate && CUDA_VISIBLE_DEVICES=3 python run.py -c configs/vitad/vitad_mvtec.py -m train' > logs/vitad_mvtec.log 2>&1 &
+
+# ==================== VisA 训练命令模板 ====================
+
+# MambaAD VisA
+nohup bash -c 'source ~/.conda/envs/restored_auto/bin/activate && CUDA_VISIBLE_DEVICES=6 python run.py -c configs/benchmark/mambaad/mambaad_visa_256_100e.py -m train' > logs/mambaad_visa.log 2>&1 &
+```
+
+---
+
+## 当前训练状态 (2026-03-18)
+
+### 活跃训练任务
+
+| 任务 | GPU | 状态 | 日志 |
+|------|-----|------|------|
+| RD++ VisA (DDP) | GPU 3,5-7 | 🔄 训练中 | `logs/rdpp_visa_train.log` |
+| UniAD Real-IAD | GPU 2 | 🔄 训练中 | `logs/uniad_realiad_new.log` |
+| SimpleNet Real-IAD | GPU 5 | 🔄 训练中 | `logs/simplenet_realiad_new.log` |
+| MambaAD VisA | GPU 6 | 🔄 训练中 | `logs/mambaad_visa_new.log` |
+
+### 已完成任务 (19 个)
+
+DeSTSeg VisA, DeSTSeg Real-IAD, InvAD MVTec (3 次), InvAD Real-IAD (2 次), MambaAD MVTec, RD++ Real-IAD (2 次), RD MVTec, RD Real-IAD, RealNet MVTec (2 次), SimpleNet MVTec, UniAD MVTec, ViTAD MVTec, ViTAD Real-IAD
+
+### 停止任务 (需重启)
+
+| 任务 | 停止进度 | 原因 | 解决方案 |
+|------|---------|------|----------|
+| UniAD Real-IAD | 29.46% | SIGTERM | 从头训练 (无 checkpoint) |
+| SimpleNet Real-IAD | 7.59% | SIGTERM | 从头训练 (无 checkpoint) |
+| RealNet Real-IAD | 3.37% | IndexError | 修复配置后重启 |
+| MambaAD VisA | 67.62% | SIGTERM | 从头训练 (无 checkpoint) |

@@ -1275,6 +1275,9 @@ class Realnet(data.Dataset):
 	def _sdas_source(self) -> np.ndarray:
 		# import pdb;pdb.set_trace()
 		# print(self.sdas_file_list)
+		if len(self.sdas_file_list) == 0:
+			# Fallback to DTD if SDAS is empty
+			return self._dtd_source()
 		path = random.choice(self.sdas_file_list)
 		sdas_source_img = cv2.imread(path)
 		sdas_source_img = cv2.cvtColor(sdas_source_img, cv2.COLOR_BGR2RGB)
