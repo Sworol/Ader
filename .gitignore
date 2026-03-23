@@ -19,11 +19,20 @@ wheels/
 *.egg-info/
 .installed.cfg
 *.egg
+__pypackages__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+.coverage
+coverage.xml
+htmlcov/
 
 # Virtual environments
 venv/
 env/
 ENV/
+.venv/
 miniconda3/
 
 # Data
@@ -35,10 +44,17 @@ runs/
 logs/
 *.log
 *.pth
+wandb/
+lightning_logs/
+checkpoints/
+*.ckpt
+quick_vis_output/
+None/
 
 # IDE
 .vscode/
 .idea/
+.claude/
 *.swp
 *.swo
 *~
@@ -49,6 +65,7 @@ Thumbs.db
 
 # Temporary files
 *.tmp
+bypy_auth.py
 
 # Model weights and downloads
 *.pth
@@ -61,6 +78,9 @@ resnet-34/
 *.bak
 *.zip
 *.tar.gz
+*.tar
 
 # Pretrained models
 model/pretrain/
+
+VisA_20220922.tar
