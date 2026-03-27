@@ -32,11 +32,38 @@ from timm.utils import dispatch_clip_grad
 
 
 # @TRAINER.register_module
+
+class _AttrFallbackMixin:
+    """Allow accessing attributes defined on the wrapped module after DDP wrapping."""
+
+    def __getattr__(self, name):
+        try:
+            return super().__getattr__(name)
+        except AttributeError as exc:
+            modules = super().__getattribute__("_modules")
+            module = modules.get("module")
+            if module is not None and hasattr(module, name):
+                return getattr(module, name)
+            raise exc
+
+
+class ModuleFriendlyDDP(_AttrFallbackMixin, NativeDDP):
+    pass
+
+
+try:
+    class ModuleFriendlyApexDDP(_AttrFallbackMixin, ApexDDP):  # type: ignore
+        pass
+except NameError:
+    ModuleFriendlyApexDDP = None
+
+
 class BaseTrainer():
     def __init__(self, cfg):
         self.cfg = cfg
         self.master, self.logger, self.writer = cfg.master, cfg.logger, cfg.writer
         self.local_rank, self.rank, self.world_size = cfg.local_rank, cfg.rank, cfg.world_size
+        self.skip_eval = getattr(cfg.trainer, 'skip_eval', False)
         log_msg(self.logger, '==> Running Trainer: {}'.format(cfg.trainer.name))
         # =========> model <=================================
         log_msg(self.logger, '==> Using GPU: {} for Training'.format(list(range(cfg.world_size))))
@@ -67,13 +94,19 @@ class BaseTrainer():
         if cfg.dist:
             if cfg.trainer.scaler in ['none', 'native']:
                 log_msg(self.logger, '==> Native DDP')
-                self.net = NativeDDP(self.net, device_ids=[cfg.local_rank],
-                                     find_unused_parameters=cfg.trainer.find_unused_parameters)
+                self.net = ModuleFriendlyDDP(
+                    self.net,
+                    device_ids=[cfg.local_rank],
+                    find_unused_parameters=cfg.trainer.find_unused_parameters,
+                )
             elif cfg.trainer.scaler in ['apex']:
+                if ModuleFriendlyApexDDP is None:
+                    raise RuntimeError("Apex DDP requested but apex is not installed.")
                 log_msg(self.logger, '==> Apex DDP')
-                self.net = ApexDDP(self.net, delay_allreduce=True)
+                self.net = ModuleFriendlyApexDDP(self.net, delay_allreduce=True)
             else:
-                raise 'Invalid scaler mode: {}'.format(cfg.trainer.scaler)
+                raise RuntimeError('Invalid scaler mode: {}'.format(cfg.trainer.scaler))
+        self.net_module = self.net.module if cfg.dist else self.net
         # =========> dataset <=================================
         cfg.logdir_train, cfg.logdir_test = f'{cfg.logdir}/show_train', f'{cfg.logdir}/show_test'
         makedirs([cfg.logdir_train, cfg.logdir_test], exist_ok=True)
@@ -202,11 +235,15 @@ class BaseTrainer():
                 if self.cfg.dist and self.dist_BN != '':
                     distribute_bn(self.net, self.world_size, self.dist_BN)
                 self.optim.sync_lookahead() if hasattr(self.optim, 'sync_lookahead') else None
-                if self.epoch >= self.epoch_full:
-                    self.save_checkpoint(force_save=True)
-                    self.test()
+                if self.skip_eval:
+                    if self.epoch >= self.epoch_full:
+                        self.save_checkpoint(force_save=True)
                 else:
-                    self.test_ghost()
+                    if self.epoch >= self.epoch_full:
+                        self.save_checkpoint(force_save=True)
+                        self.test()
+                    else:
+                        self.test_ghost()
                 self.cfg.total_time = get_timepc() - self.cfg.task_start_time
                 total_time_str = str(datetime.timedelta(seconds=int(self.cfg.total_time)))
                 eta_time_str = str(
