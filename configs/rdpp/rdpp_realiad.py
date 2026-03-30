@@ -36,7 +36,7 @@ class cfg(cfg_common, cfg_dataset_default, cfg_model_rd):
 
 		# ==> data
 		self.data.type = 'RDPPAD'
-		self.data.root = 'data/visa'
+		self.data.root = 'data/realiad'
 		self.data.meta = 'meta.json'
 		self.data.cls_names = []
 

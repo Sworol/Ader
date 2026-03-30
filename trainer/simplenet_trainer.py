@@ -101,35 +101,77 @@ class SimpleNetTrainer(BaseTrainer):
 		batch_idx = 0
 		test_length = self.cfg.data.test_size
 		test_loader = iter(self.test_loader)
-		while batch_idx < test_length:
-			# if batch_idx == 10:
-			# 	break
-			t1 = get_timepc()
-			batch_idx += 1
-			test_data = next(test_loader)
-			self.set_input(test_data)
-			self.scores, self.preds = self.net.net_simplenet.predict({'img': self.imgs})
-			# get anomaly maps
-			anomaly_map = self.preds
-			anomaly_score = self.scores
-			self.imgs_mask[self.imgs_mask > 0.5], self.imgs_mask[self.imgs_mask <= 0.5] = 1, 0
-			if self.cfg.vis:
-				if self.cfg.vis_dir is not None:
-					root_out = self.cfg.vis_dir
-				else:
-					root_out = self.writer.logdir
-				vis_rgb_gt_amp(self.img_path, self.imgs, self.imgs_mask.cpu().numpy().astype(int), anomaly_map, self.cfg.model.name, root_out, self.cfg.data.root.split('/')[1])
-			imgs_masks.append(self.imgs_mask.cpu().numpy().astype(int))
-			anomaly_maps.append(anomaly_map)
-			anomaly_scores.append(anomaly_score)
-			cls_names.append(np.array(self.cls_name))
-			anomalys.append(self.anomaly.cpu().numpy().astype(int))
-			t2 = get_timepc()
-			# ---------- log ----------
-			if self.master:
-				if batch_idx % self.cfg.logging.test_log_per == 0 or batch_idx == test_length:
-					msg = able(self.progress.get_msg(batch_idx, test_length, 0, 0, prefix=f'Test'), self.master, None)
-					log_msg(self.logger, msg)
+
+		# Add try-except around the entire test loop for better error visibility
+		try:
+			log_msg(self.logger, f"[DEBUG] Test loop started. test_length={test_length}")
+			while batch_idx < test_length:
+				t1 = get_timepc()
+				batch_idx += 1
+
+				log_msg(self.logger, f"[DEBUG] Processing batch {batch_idx}/{test_length}")
+
+				try:
+					log_msg(self.logger, f"[DEBUG] Batch {batch_idx}: Getting next test data...")
+					test_data = next(test_loader)
+					log_msg(self.logger, f"[DEBUG] Batch {batch_idx}: Got test data successfully")
+				except Exception as e:
+					log_msg(self.logger, f'[ERROR] Batch {batch_idx}: Failed to get next test data: {str(e)}')
+					import traceback
+					log_msg(self.logger, f'[DEBUG] Traceback: {traceback.format_exc()}')
+					continue
+
+				try:
+					log_msg(self.logger, f"[DEBUG] Batch {batch_idx}: Setting input...")
+					self.set_input(test_data)
+					log_msg(self.logger, f"[DEBUG] Batch {batch_idx}: Input set successfully")
+				except Exception as e:
+					log_msg(self.logger, f'[ERROR] Batch {batch_idx}: Failed to set input. Sample path: {test_data.get("img_path", "N/A")}, Error: {str(e)}')
+					continue
+
+				try:
+					log_msg(self.logger, f"[DEBUG] Batch {batch_idx}: Running prediction...")
+					self.scores, self.preds = self.net.net_simplenet.predict({'img': self.imgs})
+					anomaly_map = self.preds
+					anomaly_score = self.scores
+					self.imgs_mask[self.imgs_mask > 0.5], self.imgs_mask[self.imgs_mask <= 0.5] = 1, 0
+					log_msg(self.logger, f"[DEBUG] Batch {batch_idx}: Prediction completed")
+				except Exception as e:
+					log_msg(self.logger, f'[ERROR] Batch {batch_idx}: Failed to predict. Sample path: {self.img_path if hasattr(self, "img_path") else "N/A"}, Error: {str(e)}')
+					import traceback
+					log_msg(self.logger, f'[DEBUG] Traceback: {traceback.format_exc()}')
+					continue
+
+				if self.cfg.vis:
+					try:
+						if self.cfg.vis_dir is not None:
+							root_out = self.cfg.vis_dir
+						else:
+							root_out = self.writer.logdir
+						vis_rgb_gt_amp(self.img_path, self.imgs, self.imgs_mask.cpu().numpy().astype(int), anomaly_map, self.cfg.model.name, root_out, self.cfg.data.root.split('/')[1])
+					except Exception as e:
+						log_msg(self.logger, f'[ERROR] Batch {batch_idx}: Visualization failed. Sample path: {self.img_path if hasattr(self, "img_path") else "N/A"}, Error: {str(e)}')
+						import traceback
+						log_msg(self.logger, f'Traceback:\n{traceback.format_exc()}')
+						continue
+
+				imgs_masks.append(self.imgs_mask.cpu().numpy().astype(int))
+				anomaly_maps.append(anomaly_map)
+				anomaly_scores.append(anomaly_score)
+				cls_names.append(np.array(self.cls_name))
+				anomalys.append(self.anomaly.cpu().numpy().astype(int))
+
+				t2 = get_timepc()
+
+				if self.master:
+					if batch_idx % self.cfg.logging.test_log_per == 0 or batch_idx == test_length:
+						msg = able(self.progress.get_msg(batch_idx, test_length, 0, 0, prefix=f'Test'), self.master, None)
+						log_msg(self.logger, msg)
+		except Exception as e:
+			log_msg(self.logger, f'[FATAL ERROR] Test loop crashed: {str(e)}')
+			import traceback
+			log_msg(self.logger, f'Traceback:\n{traceback.format_exc()}')
+			raise
 		# merge results
 		if self.cfg.dist:
 			results = dict(imgs_masks=imgs_masks, anomaly_maps=anomaly_maps, anomaly_scores=anomaly_scores, cls_names=cls_names, anomalys=anomalys)

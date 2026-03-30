@@ -130,10 +130,13 @@ class UniADTrainer(BaseTrainer):
 				if self.cfg.dist and self.dist_BN != '':
 					distribute_bn(self.net, self.world_size, self.dist_BN)
 				self.optim.sync_lookahead() if hasattr(self.optim, 'sync_lookahead') else None
-				if self.epoch >= self.cfg.trainer.test_start_epoch or self.epoch % self.cfg.trainer.test_per_epoch == 0:
-					self.test()
+				if self.skip_eval:
+					pass
 				else:
-					self.test_ghost()
+					if self.epoch >= self.cfg.trainer.test_start_epoch or self.epoch % self.cfg.trainer.test_per_epoch == 0:
+						self.test()
+					else:
+						self.test_ghost()
 				self.cfg.total_time = get_timepc() - self.cfg.task_start_time
 				total_time_str = str(datetime.timedelta(seconds=int(self.cfg.total_time)))
 				eta_time_str = str(datetime.timedelta(seconds=int(self.cfg.total_time / self.epoch * (self.epoch_full - self.epoch))))

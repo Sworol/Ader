@@ -867,28 +867,4 @@ nohup bash -c 'source ~/.conda/envs/restored_auto/bin/activate && CUDA_VISIBLE_D
 nohup bash -c 'source ~/.conda/envs/restored_auto/bin/activate && CUDA_VISIBLE_DEVICES=6 python run.py -c configs/benchmark/mambaad/mambaad_visa_256_100e.py -m train' > logs/mambaad_visa.log 2>&1 &
 ```
 
----
 
-## 当前训练状态 (2026-03-18)
-
-### 活跃训练任务
-
-| 任务 | GPU | 状态 | 日志 |
-|------|-----|------|------|
-| RD++ VisA (DDP) | GPU 3,5-7 | 🔄 训练中 | `logs/rdpp_visa_train.log` |
-| UniAD Real-IAD | GPU 2 | 🔄 训练中 | `logs/uniad_realiad_new.log` |
-| SimpleNet Real-IAD | GPU 5 | 🔄 训练中 | `logs/simplenet_realiad_new.log` |
-| MambaAD VisA | GPU 6 | 🔄 训练中 | `logs/mambaad_visa_new.log` |
-
-### 已完成任务 (19 个)
-
-DeSTSeg VisA, DeSTSeg Real-IAD, InvAD MVTec (3 次), InvAD Real-IAD (2 次), MambaAD MVTec, RD++ Real-IAD (2 次), RD MVTec, RD Real-IAD, RealNet MVTec (2 次), SimpleNet MVTec, UniAD MVTec, ViTAD MVTec, ViTAD Real-IAD
-
-### 停止任务 (需重启)
-
-| 任务 | 停止进度 | 原因 | 解决方案 |
-|------|---------|------|----------|
-| UniAD Real-IAD | 29.46% | SIGTERM | 从头训练 (无 checkpoint) |
-| SimpleNet Real-IAD | 7.59% | SIGTERM | 从头训练 (无 checkpoint) |
-| RealNet Real-IAD | 3.37% | IndexError | 修复配置后重启 |
-| MambaAD VisA | 67.62% | SIGTERM | 从头训练 (无 checkpoint) |

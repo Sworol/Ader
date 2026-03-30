@@ -134,6 +134,8 @@ class BaseTrainer():
             self.metric_recorder = cfg.trainer.metric_recorder
         self.iter, self.epoch = cfg.trainer.iter, cfg.trainer.epoch
         self.iter_full, self.epoch_full = cfg.trainer.iter_full, cfg.trainer.epoch_full
+        self.partial_ckpt_interval = max(1, self.iter_full // 10)
+        self.next_partial_ckpt = self.partial_ckpt_interval
         if cfg.trainer.resume_dir:
             state_dict = torch.load(cfg.model.kwargs['checkpoint_path'], map_location='cpu')
             self.optim.load_state_dict(state_dict['optimizer'])
@@ -217,6 +219,11 @@ class BaseTrainer():
             t3 = get_timepc()
             update_log_term(self.log_terms.get('optim_t'), t3 - t2, 1, self.master)
             update_log_term(self.log_terms.get('batch_t'), t3 - t1, 1, self.master)
+            while self.iter >= self.next_partial_ckpt and self.next_partial_ckpt < self.iter_full:
+                self.cfg.total_time = get_timepc() - self.cfg.task_start_time
+                log_msg(self.logger, f"==> Partial checkpoint at {self.iter / self.iter_full:.1%}")
+                self.save_checkpoint(force_save=True)
+                self.next_partial_ckpt += self.partial_ckpt_interval
             # ---------- log ----------
             if self.master:
                 if self.iter % self.cfg.logging.train_log_per == 0:
@@ -269,8 +276,8 @@ class BaseTrainer():
 
     def save_checkpoint(self, force_save=False):
         if self.master:
-            # Only save at the last epoch or when force_save is True
-            if not force_save and self.epoch < self.epoch_full:
+            # Only save at the last iteration or when force_save is True
+            if not force_save and self.iter < self.iter_full:
                 return
             checkpoint_info = {'net': trans_state_dict(self.net.state_dict(), dist=False),
                                'optimizer': self.optim.state_dict(),
@@ -294,4 +301,3 @@ class BaseTrainer():
             self.test()
         else:
             raise NotImplementedError
-

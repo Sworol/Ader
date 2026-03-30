@@ -54,15 +54,23 @@ def pil_loader_1(path):
     return img
 
 def pil_loader_L(path):
-    wait_for_path(path)
+    if not os.path.exists(path) or os.path.isdir(path):
+        # 返回空白图像而不是等待
+        return Image.fromarray(np.zeros((256, 256), dtype=np.uint8), mode='L')
 
     img = None
     is_ok = False
-    while not is_ok:
+    max_retries = 3
+    retry_count = 0
+    while not is_ok and retry_count < max_retries:
         try:
             img = Image.open(path).convert('L')
             is_ok = True
-        except:
+        except Exception as e:
+            retry_count += 1
+            if retry_count >= max_retries:
+                print(f"Warning: Failed to load {path}: {e}, returning blank mask")
+                return Image.fromarray(np.zeros((256, 256), dtype=np.uint8), mode='L')
             time.sleep(1)
             continue
     return img

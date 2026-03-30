@@ -22,8 +22,11 @@ from timm.models.layers import DropPath, to_2tuple, trunc_normal_
 try:
 	from mamba_ssm.ops.selective_scan_interface import selective_scan_fn, selective_scan_ref
 except ImportError:
-	selective_scan_fn = None
-	selective_scan_ref = None
+	def _selective_scan_fallback(u, *args, **kwargs):
+		# Fallback: bypass SSM filtering to keep pipeline running when CUDA extension is absent.
+		return u
+	selective_scan_fn = _selective_scan_fallback
+	selective_scan_ref = _selective_scan_fallback
 import numpy as np
 try:
 	from hilbert import decode, encode

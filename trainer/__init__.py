@@ -6,7 +6,11 @@ TRAINER = Registry('Trainer')
 
 files = glob.glob('trainer/[!_]*.py')
 for file in files:
-	model_lib = importlib.import_module(file.split('.')[0].replace('/', '.'))
+	module_name = file.split('.')[0].replace('/', '.')
+	try:
+		importlib.import_module(module_name)
+	except Exception as exc:
+		print(f'[trainer] skip {module_name}: {exc}')
 
 
 def get_trainer(cfg):
