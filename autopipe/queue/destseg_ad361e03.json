@@ -1,0 +1,29 @@
+{
+  "exp_id": "destseg_ad361e03",
+  "key": "destseg",
+  "cfg_path": "configs/destseg/destseg_mvtec.py",
+  "trainer": "DeSTSegTrainer",
+  "created_at": "2026-05-22 22:51:41",
+  "status": "pending",
+  "attempt": 0,
+  "max_retries": 2,
+  "retry_sleep": 60,
+  "oom_batch_candidates": [
+    32,
+    16,
+    8,
+    4
+  ],
+  "gpus": "0,1,2,3",
+  "nproc": 4,
+  "train_opts": [
+    "trainer.skip_eval=True"
+  ],
+  "vis_opts": [
+    "vis=True",
+    "skip_eval=True",
+    "model_t.kwargs.pretrained=False",
+    "model_t.kwargs.checkpoint_path='model/pretrain/resnet18-f37072fd.pth'",
+    "trainer.find_unused_parameters=True"
+  ]
+}

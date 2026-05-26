@@ -427,7 +427,10 @@ class Backbone(torch.nn.Module):
         self.feature_extractor = timm.create_model(self.backbone, features_only=True,pretrained=False,
                                                   out_indices=[layers_idx[outlayer] for outlayer in self.outlayers])
         # ckpt_path = 'model/pretrain/wide_resnet50_racm-8234f177.pth'
-        self.feature_extractor.load_state_dict(torch.load(ckpt_path), strict=False)
+        if ckpt_path:
+            self.feature_extractor.load_state_dict(torch.load(ckpt_path), strict=False)
+        else:
+            print(f"[Backbone] WARNING: empty ckpt_path for {self.backbone}, using random init")
         self.feature_extractor.eval()
         self.layers_strides=layers_strides
         self.layers_planes=layers_planes
@@ -774,7 +777,11 @@ class RealNet(nn.Module):
         model_backbone.outlayers=layers	
         self.outlayers = layers
         
-        self.net_backbone = Backbone('wide_resnet50_2', self.outlayers, model_backbone.kwargs['checkpoint_path'])
+        # Respect the configured backbone name so we can swap to local torchvision weights
+        # without changing model code elsewhere.
+        backbone_name = str(getattr(model_backbone, "name", "wide_resnet50_2"))
+        backbone_name = backbone_name.replace("timm_", "", 1)
+        self.net_backbone = Backbone(backbone_name, self.outlayers, model_backbone.kwargs["checkpoint_path"])
         self.net_afs = AFS(inplanes=self.net_backbone.get_outplanes(), instrides=self.net_backbone.get_outstrides(), structure=model_afs.structure, init_bsn=model_afs.init_bsn)
         self.net_recon = ReconstructionLayer(inplanes=self.net_afs.get_outplanes(), instrides=self.net_afs.get_outstrides(), **model_recon.kwargs)
         self.net_rrs = RRS(inplanes=self.net_recon.get_outplanes(), instrides=self.net_recon.get_outstrides(), **model_rrs.kwargs)

@@ -1,0 +1,28 @@
+{
+  "exp_id": "realnet_63fde451",
+  "key": "realnet",
+  "cfg_path": "configs/benchmark/realnet/realnet_256_300e.py",
+  "trainer": "RealNetTrainer",
+  "conda_env": "ader",
+  "created_at": "2026-05-22 22:51:41",
+  "status": "pending",
+  "attempt": 0,
+  "max_retries": 50,
+  "retry_sleep": 60,
+  "oom_batch_candidates": [
+    32,
+    16,
+    8,
+    4
+  ],
+  "gpus": "0",
+  "nproc": 1,
+  "train_opts": [
+    "trainer.skip_eval=True",
+    "trainer.data.batch_size=4"
+  ],
+  "vis_opts": [],
+  "master_port": "auto",
+  "train_timeout": 0,
+  "vis_timeout": 21600
+}
