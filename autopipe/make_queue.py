@@ -45,8 +45,11 @@ def build_exp(spec: Dict[str, Any]) -> Dict[str, Any]:
             "model_t.kwargs.checkpoint_path='model/pretrain/resnet34-b627a593.pth'",
             "trainer.find_unused_parameters=True",
         ]
-        # No visualization in the generic MVTec pipeline for benchmark models by default.
-        vis_opts = []
+        vis_opts += [
+            "model_t.kwargs.pretrained=False",
+            "model_t.kwargs.checkpoint_path='model/pretrain/resnet34-b627a593.pth'",
+            "trainer.find_unused_parameters=True",
+        ]
     elif key == "realnet":
         # RealNet's config manages its own backbone checkpoint_path; do not inject
         # `model_t.*` here (it doesn't use a teacher in the same way).

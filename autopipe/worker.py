@@ -289,15 +289,19 @@ def _read_autopipe_ckpt_path(run_dir: Path) -> Path | None:
     return Path(raw)
 
 
-def _last_error_hash(train_log: Path) -> str:
-    """Extract error fingerprint from train.log for agent dedup."""
+def _last_error_hash(train_log: Path, vis_log: Path | None = None) -> str:
+    """Extract error fingerprint from train.log and vis.log for agent dedup."""
     try:
         lines = []
-        with open(train_log, "r", encoding="utf-8", errors="replace") as f:
-            for line in f:
-                if "Error" in line or "Traceback" in line or "exitcode" in line:
-                    lines.append(line.strip())
-        return hashlib.md5("\n".join(lines[-5:]).encode()).hexdigest()
+        for log_path in [train_log, vis_log]:
+            if log_path is None or not log_path.exists():
+                continue
+            with open(log_path, "r", encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    lower = line.lower()
+                    if "error" in lower or "traceback" in lower or "exitcode" in lower:
+                        lines.append(line.strip())
+        return hashlib.md5("\n".join(lines[-5:]).encode()).hexdigest() if lines else ""
     except Exception:
         return ""
 
@@ -543,7 +547,7 @@ def main() -> None:
         # Agent is sandboxed to workspace-write for this experiment directory and should
         # only adjust exp.json for the next attempt.
         if attempt < int(exp.get("max_retries", 2)):
-            error_hash = _last_error_hash(train_log)
+            error_hash = _last_error_hash(train_log, vis_log if vis_log.exists() else None)
 
             # Track how many times the agent has attempted to fix each error hash.
             # If the same hash persists after agent fixes, we bail out to avoid
